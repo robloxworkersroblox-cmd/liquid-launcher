@@ -12,13 +12,24 @@ import { CONTENT_TYPES, contentDirName, ContentManager, ContentType, SearchParam
 import { ModpackInstaller, searchModpacks } from "./modpacks";
 import { AccountStore } from "./auth";
 import { checkForUpdates, checkNow, initUpdates } from "./updates";
-import { MS_CLIENT_ID } from "./config";
+import { DISCORD_CLIENT_ID, MS_CLIENT_ID } from "./config";
+import { DiscordPresence } from "./discord";
+import { pingServer, resolveAddress, SavedServer, ServerStore } from "./servers";
 
 const paths = new Paths(path.join(app.getPath("appData"), ".blocklauncher")); // folder name kept so existing instances and worlds stay
 paths.ensure();
 const store = new Store(paths);
 const content = new ContentManager(paths);
 const modpacks = new ModpackInstaller(paths, store, content);
+const servers = new ServerStore(paths);
+const discord = new DiscordPresence(DISCORD_CLIENT_ID);
+/** What each running game is, for Discord ("Minecraft 1.21.4 · Fabric", "On play.example.net"). */
+const playing = new Map<string, { details: string; state?: string; startedAt: number }>();
+
+function updateDiscord() {
+  const latest = [...playing.values()].sort((a, b) => b.startedAt - a.startedAt)[0];
+  discord.set(store.getSettings().discordPresence && latest ? latest : null).catch(() => {});
+}
 const accounts = new AccountStore(paths);
 initUpdates();
 let updateChecked = false;
@@ -173,12 +184,24 @@ ipcMain.handle("accounts:remove", (_e, uuid: string) => {
 });
 
 ipcMain.handle("settings:get", () => store.getSettings());
-ipcMain.handle("settings:set", (_e, patch: Partial<Settings>) => store.saveSettings(patch));
+ipcMain.handle("settings:set", (_e, patch: Partial<Settings>) => {
+  const next = store.saveSettings(patch);
+  if ("discordPresence" in patch) updateDiscord();
+  return next;
+});
 
-ipcMain.handle("game:launch", async (_e, id: string) => {
+ipcMain.handle("discord:available", () => discord.available);
+ipcMain.handle("servers:list", () => servers.list());
+ipcMain.handle("servers:save", (_e, server: SavedServer) => servers.save(server));
+ipcMain.handle("servers:remove", (_e, id: string) => servers.remove(id));
+ipcMain.handle("servers:ping", (_e, address: string) => pingServer(String(address)));
+
+ipcMain.handle("game:launch", async (_e, id: string, serverId?: string) => {
   if (running.has(id)) throw new Error("This instance is already running");
   const instance = store.get(id);
   const settings = store.getSettings();
+  const server = serverId ? servers.get(serverId) : undefined;
+  const join = server ? await resolveAddress(server.address) : undefined;
   const hooks = {
     progress: (stage: string, done: number, total: number) => send("game:progress", { id, stage, done, total }),
     log: (line: string) => send("game:log", { id, line }),
@@ -190,12 +213,21 @@ ipcMain.handle("game:launch", async (_e, id: string) => {
         ? { ...(await accounts.launchAccount(settings.activeAccount, clientId)), clientId }
         : offlineAccount(settings.username);
     hooks.log(`Playing as ${account.username} (${account.userType === "msa" ? "Microsoft account" : "offline"})`);
-    const child = await launchInstance(paths, instance, settings, account, hooks, (i) => store.write(i));
+    const child = await launchInstance(paths, instance, settings, account, hooks, (i) => store.write(i), join);
     running.set(id, child);
+    const loader = instance.loader === "vanilla" ? "Vanilla" : instance.loader.charAt(0).toUpperCase() + instance.loader.slice(1);
+    playing.set(id, {
+      details: `Minecraft ${instance.mcVersion} · ${loader === "Neoforge" ? "NeoForge" : loader}`,
+      state: server ? `On ${server.name}` : instance.modpack ? `Modpack: ${instance.modpack.name}` : undefined,
+      startedAt: Date.now(),
+    });
+    updateDiscord();
     send("game:state", { id, running: true });
     if (settings.closeOnLaunch) win?.minimize();
     child.on("exit", (code) => {
       running.delete(id);
+      playing.delete(id);
+      updateDiscord();
       send("game:log", { id, line: `Game exited with code ${code}` });
       send("game:state", { id, running: false, code });
       if (settings.closeOnLaunch) win?.restore();
@@ -275,3 +307,4 @@ if (!app.requestSingleInstanceLock()) {
   });
 }
 app.on("window-all-closed", () => app.quit());
+app.on("before-quit", () => discord.dispose());

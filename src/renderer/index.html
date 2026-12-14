@@ -28,6 +28,7 @@
     </div>
     <button id="new-instance" class="btn btn-ghost wide" data-i18n="side.newInstance">+ New instance</button>
     <button id="open-modpacks" class="btn btn-ghost wide" data-i18n="side.modpacks">Modpacks</button>
+    <button id="open-servers" class="btn btn-ghost wide" data-i18n="side.servers">Servers</button>
     <button id="open-settings" class="btn btn-ghost wide" data-i18n="side.settings">Settings</button>
   </aside>
 
@@ -157,6 +158,10 @@
           <div class="set-row">
             <span class="set-label" data-i18n="set.minimize">Minimize launcher while playing</span>
             <label class="switch"><input type="checkbox" id="set-minimize" /><span></span></label>
+          </div>
+          <div class="set-row">
+            <span class="set-label"><span data-i18n="set.discord">Show what I'm playing on Discord</span> <span id="set-discord-soon" class="set-hint hidden" data-i18n="set.discordSoon">(coming soon)</span></span>
+            <label class="switch"><input type="checkbox" id="set-discord" /><span></span></label>
           </div>
         </div>
       </div>
@@ -294,6 +299,26 @@
         <button type="button" id="pack-more" class="btn btn-ghost hidden" data-i18n="mods.more">Load more</button>
         <span class="grow"></span>
         <button type="button" id="pack-close" class="btn btn-primary" data-i18n="common.done">Done</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Servers: saved servers with live status; Play joins directly -->
+  <dialog id="servers-dialog" aria-labelledby="servers-title">
+    <div class="modpacks-body">
+      <div class="modpacks-head">
+        <h2 id="servers-title" data-i18n="srv.title">Servers</h2>
+        <button type="button" id="srv-refresh" class="btn btn-small" data-i18n="srv.refresh">Refresh</button>
+      </div>
+      <form id="srv-form" class="srv-form" autocomplete="off">
+        <input id="srv-name" maxlength="48" data-i18n-placeholder="srv.name" />
+        <input id="srv-address" class="grow" spellcheck="false" data-i18n-placeholder="srv.address" required />
+        <button type="submit" class="btn btn-primary" data-i18n="srv.add">Add</button>
+      </form>
+      <p id="srv-note" class="note"></p>
+      <ul id="srv-list" class="mod-list"></ul>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-primary" data-close data-i18n="common.done">Done</button>
       </div>
     </div>
   </dialog>

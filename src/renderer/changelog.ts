@@ -10,6 +10,24 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.6.0",
+    date: "2026-12-14",
+    notes: {
+      en: [
+        "Servers: save your favourite servers and see whether they're online, the player count and ping",
+        "Play a server in one click: the game starts and joins it straight away",
+        "Discord status: show what you're playing on your Discord profile (switch in Settings)",
+        "\"Browse Modrinth\" is now simply \"Catalog\"",
+      ],
+      ru: [
+        "Серверы: сохраняйте любимые серверы и смотрите, онлайн ли они, сколько игроков и какой пинг",
+        "Игра на сервере в один клик: игра запускается и сразу подключается к нему",
+        "Статус в Discord: показывайте в профиле Discord, во что вы играете (переключатель в настройках)",
+        "«Каталог Modrinth» теперь называется просто «Каталог»",
+      ],
+    },
+  },
+  {
     version: "0.5.0",
     date: "2026-12-14",
     notes: {

@@ -62,6 +62,7 @@ export async function launchInstance(
   account: Account,
   hooks: LaunchHooks,
   saveInstance: (inst: Instance) => void,
+  join?: { host: string; port: number },
 ): Promise<ChildProcess> {
   const gameDir = paths.instanceGameDir(instance.id);
   fs.mkdirSync(gameDir, { recursive: true });
@@ -91,10 +92,14 @@ export async function launchInstance(
   const install = await installVersion(paths, version, gameDir, hooks.progress);
 
   // 4. Build the command line.
-  const features: Features = { has_custom_resolution: !!(instance.width && instance.height) };
+  const features: Features = {
+    has_custom_resolution: !!(instance.width && instance.height),
+    is_quick_play_multiplayer: !!join, // 1.20+: join a server straight from launch
+  };
   const classpath = [...install.libraries.classpath, install.clientJar].join(path.delimiter);
   const vars: Record<string, string> = {
     auth_player_name: account.username,
+    quickPlayMultiplayer: join ? `${join.host}:${join.port}` : "",
     auth_uuid: account.uuid.replace(/-/g, ""),
     auth_access_token: account.accessToken,
     auth_session: account.accessToken,
@@ -113,7 +118,7 @@ export async function launchInstance(
     classpath_separator: path.delimiter,
     classpath,
     launcher_name: "LiquidLauncher",
-    launcher_version: "0.5.0",
+    launcher_version: "0.6.0",
     resolution_width: String(instance.width ?? 854),
     resolution_height: String(instance.height ?? 480),
   };
@@ -128,6 +133,10 @@ export async function launchInstance(
     jvm = ["-Djava.library.path=${natives_directory}", ...expand(version.arguments?.jvm, features), "-cp", "${classpath}"];
     game = (version.minecraftArguments ?? "").split(" ").filter(Boolean);
     if (features.has_custom_resolution) game.push("--width", "${resolution_width}", "--height", "${resolution_height}");
+  }
+  // Versions without quick play (before 1.20) take the older --server/--port arguments.
+  if (join && !game.includes("--quickPlayMultiplayer")) {
+    game.push("--server", join.host, "--port", String(join.port));
   }
 
   const memory = instance.memoryMb ?? settings.memoryMb;

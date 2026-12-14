@@ -8,3 +8,9 @@
  * fine to keep it in the source code.
  */
 export const MS_CLIENT_ID = "";
+
+/**
+ * Application ID of the launcher's Discord app (discord.com/developers/applications).
+ * Free, no approval needed. Public information. Leave empty to turn Discord status off.
+ */
+export const DISCORD_CLIENT_ID = "";

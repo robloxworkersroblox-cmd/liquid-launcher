@@ -29,6 +29,7 @@ interface UiSettings {
   msClientId: string;
   language: string;
   lastSeenVersion?: string;
+  discordPresence: boolean;
 }
 
 interface AppInfo {
@@ -74,6 +75,23 @@ type UpdateEvent =
   | { type: "downloaded" }
   | { type: "error"; message: string };
 
+interface SavedServer {
+  id: string;
+  name: string;
+  address: string;
+  instanceId?: string;
+}
+
+interface ServerStatus {
+  online: boolean;
+  latency?: number;
+  players?: { online: number; max: number };
+  version?: string;
+  motd?: string;
+  favicon?: string;
+  error?: string;
+}
+
 interface Api {
   listVersions(includeSnapshots: boolean): Promise<{ id: string; type: string }[]>;
   listLoaderVersions(loader: Loader, mc: string): Promise<{ version: string; stable: boolean }[]>;
@@ -108,7 +126,12 @@ interface Api {
   onUpdate(cb: (e: UpdateEvent) => void): void;
   getSettings(): Promise<UiSettings>;
   saveSettings(patch: Partial<UiSettings>): Promise<UiSettings>;
-  launch(id: string): Promise<void>;
+  launch(id: string, serverId?: string): Promise<void>;
+  listServers(): Promise<SavedServer[]>;
+  saveServer(server: Partial<SavedServer> & { name: string; address: string }): Promise<SavedServer>;
+  removeServer(id: string): Promise<void>;
+  pingServer(address: string): Promise<ServerStatus>;
+  discordAvailable(): Promise<boolean>;
   kill(id: string): Promise<void>;
   onProgress(cb: (p: { id: string; stage: string; done: number; total: number }) => void): void;
   onLog(cb: (p: { id: string; line: string }) => void): void;
@@ -490,6 +513,10 @@ function renderSettings() {
 
   $<HTMLInputElement>("#set-snapshots").checked = s.showSnapshots;
   $<HTMLInputElement>("#set-minimize").checked = s.closeOnLaunch;
+  const discordBox = $<HTMLInputElement>("#set-discord");
+  discordBox.checked = s.discordPresence && discordOk;
+  discordBox.disabled = !discordOk;
+  $("#set-discord-soon").classList.toggle("hidden", discordOk);
 
   const mem = $<HTMLInputElement>("#set-memory");
   mem.max = String(memoryMax());
@@ -524,6 +551,8 @@ function openSettings() {
 
 $<HTMLInputElement>("#set-snapshots").onchange = (e) => saveSetting({ showSnapshots: (e.target as HTMLInputElement).checked });
 $<HTMLInputElement>("#set-minimize").onchange = (e) => saveSetting({ closeOnLaunch: (e.target as HTMLInputElement).checked });
+$<HTMLInputElement>("#set-discord").onchange = (e) => saveSetting({ discordPresence: (e.target as HTMLInputElement).checked });
+let discordOk = false;
 $<HTMLInputElement>("#set-memory").addEventListener("input", (e) => {
   const r = e.target as HTMLInputElement;
   $("#set-memory-value").textContent = fmtGb(Number(r.value));
@@ -598,6 +627,25 @@ $("#d-delete").onclick = async () => {
   await bridge.deleteInstance(inst.id);
   await refresh();
 };
+/** Starts an instance, optionally joining a saved server. Progress and errors show on its page. */
+async function startGame(id: string, serverId?: string) {
+  const inst = state.instances.find((i) => i.id === id);
+  if (!inst || inst.running || state.busy.has(id)) return;
+  state.busy.add(id);
+  state.logs.set(id, []);
+  renderDetail();
+  try {
+    await bridge.launch(id, serverId);
+  } catch (err) {
+    const msg = String((err as Error).message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+    appendLog(id, t("launch.failed", { msg }));
+    state.progress.set(id, { stage: t("stage.failed"), done: 0, total: 0 });
+  } finally {
+    state.busy.delete(id);
+    await refresh();
+  }
+}
+
 $("#d-play").onclick = async () => {
   const inst = current();
   if (!inst) return;
@@ -605,19 +653,7 @@ $("#d-play").onclick = async () => {
     await bridge.kill(inst.id);
     return;
   }
-  state.busy.add(inst.id);
-  state.logs.set(inst.id, []);
-  renderDetail();
-  try {
-    await bridge.launch(inst.id);
-  } catch (err) {
-    const msg = String((err as Error).message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
-    appendLog(inst.id, t("launch.failed", { msg }));
-    state.progress.set(inst.id, { stage: t("stage.failed"), done: 0, total: 0 });
-  } finally {
-    state.busy.delete(inst.id);
-    await refresh();
-  }
+  startGame(inst.id);
 };
 
 // ---------- Tabs ----------
@@ -1084,6 +1120,123 @@ $("#pack-sort").addEventListener("change", () => packSearch(true));
 $("#pack-more").onclick = () => packSearch(false);
 $("#pack-import").onclick = () => packInstall("import", () => bridge.importModpack());
 
+// ---------- Servers ----------
+
+const srvDialog = $<HTMLDialogElement>("#servers-dialog");
+let serverList: SavedServer[] = [];
+const serverStatus = new Map<string, ServerStatus | "pending">();
+
+function pingClass(ms?: number) {
+  return ms === undefined ? "" : ms < 80 ? "good" : ms < 200 ? "ok" : "bad";
+}
+
+function renderServers() {
+  const list = $("#srv-list");
+  $("#srv-note").textContent = serverList.length ? "" : t("srv.empty");
+  list.replaceChildren(
+    ...serverList.map((srv) => {
+      const st = serverStatus.get(srv.id);
+      const li = el("li", "mod srv");
+      const icon = st && st !== "pending" && st.favicon ? (() => {
+        const img = document.createElement("img");
+        img.className = "mod-icon srv-icon";
+        img.src = st.favicon!;
+        img.alt = "";
+        return img;
+      })() : el("div", "mod-icon", srv.name.charAt(0).toUpperCase());
+
+      const body = el("div", "mod-body");
+      const title = el("div", "mod-title", srv.name);
+      title.append(el("span", "by", srv.address));
+      const motd = el("div", "mod-desc srv-motd", st === "pending" ? t("srv.checking") : st?.online ? st.motd ?? "" : st ? t("srv.offline") : "");
+      const sub = el("div", "mod-sub");
+      if (st && st !== "pending" && st.online) {
+        const dot = el("span", `srv-ping ${pingClass(st.latency)}`, t("srv.ping", { ms: st.latency ?? "?" }));
+        sub.append(
+          el("span", "", t("srv.players", { n: st.players?.online ?? 0, max: st.players?.max ?? 0 })),
+          dot,
+          ...(st.version ? [el("span", "", st.version)] : []),
+        );
+      }
+      body.append(title, motd, sub);
+
+      // Which instance plays this server
+      const pick = document.createElement("select");
+      pick.className = "srv-instance";
+      pick.title = t("srv.instance");
+      for (const inst of state.instances) pick.append(new Option(`${inst.name} · ${inst.mcVersion}`, inst.id));
+      pick.value = srv.instanceId && state.instances.some((i) => i.id === srv.instanceId) ? srv.instanceId : state.selected ?? state.instances[0]?.id ?? "";
+      pick.onchange = async () => {
+        srv.instanceId = pick.value;
+        await bridge.saveServer(srv);
+      };
+
+      const play = el("button", "btn btn-primary btn-small", t("play.play")) as HTMLButtonElement;
+      play.disabled = !state.instances.length;
+      play.onclick = async () => {
+        const instId = pick.value;
+        if (srv.instanceId !== instId) {
+          srv.instanceId = instId;
+          await bridge.saveServer(srv);
+        }
+        srvDialog.close();
+        select(instId);
+        showTab("log");
+        startGame(instId, srv.id);
+      };
+      const rm = el("button", "btn btn-small btn-ghost danger", t("mods.remove")) as HTMLButtonElement;
+      rm.onclick = async () => {
+        const sure = await askConfirm({ title: t("srv.removeTitle", { name: srv.name }), text: t("srv.removeText"), ok: t("confirm.remove"), danger: true });
+        if (!sure) return;
+        await bridge.removeServer(srv.id);
+        serverList = serverList.filter((x) => x.id !== srv.id);
+        renderServers();
+      };
+      const actions = el("div", "mod-actions");
+      actions.append(pick, play, rm);
+      li.append(icon, body, actions);
+      return li;
+    }),
+  );
+}
+
+async function pingAll() {
+  await Promise.all(
+    serverList.map(async (srv) => {
+      serverStatus.set(srv.id, "pending");
+      renderServers();
+      const st = await bridge.pingServer(srv.address).catch(() => ({ online: false } as ServerStatus));
+      serverStatus.set(srv.id, st);
+      if (srvDialog.open) renderServers();
+    }),
+  );
+}
+
+$("#open-servers").onclick = async () => {
+  serverList = await bridge.listServers();
+  renderServers();
+  srvDialog.showModal();
+  $<HTMLInputElement>("#srv-address").focus();
+  pingAll();
+};
+$("#srv-refresh").onclick = () => pingAll();
+$<HTMLFormElement>("#srv-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $<HTMLInputElement>("#srv-name");
+  const address = $<HTMLInputElement>("#srv-address");
+  try {
+    const saved = await bridge.saveServer({ name: name.value.trim(), address: address.value.trim(), instanceId: state.selected ?? undefined });
+    serverList.push(saved);
+    name.value = address.value = "";
+    serverStatus.set(saved.id, "pending");
+    renderServers();
+    serverStatus.set(saved.id, await bridge.pingServer(saved.address));
+    renderServers();
+  } catch (err) {
+    $("#srv-note").textContent = errText(err);
+  }
+});
+
 // ---------- Patch notes / What's new ----------
 
 const notesDialog = $<HTMLDialogElement>("#notes-dialog");
@@ -1421,6 +1574,7 @@ document.getElementById("accounts-dialog")!.addEventListener("close", () => {
 (async () => {
   state.settings = await bridge.getSettings();
   appInfo = await bridge.appInfo().catch(() => appInfo);
+  discordOk = await bridge.discordAvailable().catch(() => false);
   setLanguage(resolveLanguage(state.settings.language, appInfo.systemLocale));
   accounts = await bridge.listAccounts().catch(() => []);
   showNickname();

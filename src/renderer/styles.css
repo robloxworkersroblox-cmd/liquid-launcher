@@ -935,3 +935,23 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid rgb
 .update-notes { white-space: pre-line; line-height: 1.5; }
 .btn { white-space: nowrap; }
 .detail-header .actions { flex-shrink: 0; }
+
+/* ---------- Servers ---------- */
+
+#servers-dialog { width: 820px; max-width: 94vw; }
+#servers-dialog[open] { display: flex; flex-direction: column; max-height: 88vh; }
+.srv-form { display: flex; gap: 8px; align-items: center; }
+.srv-form #srv-name { width: 200px; }
+.srv-icon { image-rendering: pixelated; }
+.srv-motd { white-space: pre-line; max-height: 2.9em; overflow: hidden; }
+.srv-instance { max-width: 190px; padding: 5px 10px; font-size: 12.5px; border-radius: 999px; }
+.srv-ping::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  margin-right: 5px; vertical-align: 1px; background: var(--faint);
+}
+.srv-ping.good::before { background: #30d158; box-shadow: 0 0 6px #30d158; }
+.srv-ping.ok::before { background: #ffd60a; box-shadow: 0 0 6px #ffd60a; }
+.srv-ping.bad::before { background: #ff453a; box-shadow: 0 0 6px #ff453a; }
+/* the add-server form is a single row (not the stacked dialog form layout) */
+#servers-dialog form.srv-form { flex-direction: row; align-items: center; padding: 0; gap: 8px; }
+#servers-dialog form.srv-form #srv-address { flex: 1; min-width: 0; }

@@ -36,6 +36,8 @@ export interface Settings {
   closeOnLaunch: boolean;
   /** Last launcher version whose "What's new" the user has seen. */
   lastSeenVersion?: string;
+  /** Show what you're playing on your Discord profile. */
+  discordPresence: boolean;
   /** "offline", or the UUID of a signed-in Microsoft account. */
   activeAccount: string;
   /** Client ID of the user's own Azure app registration, approved for the Minecraft API. */
@@ -54,6 +56,7 @@ const DEFAULT_SETTINGS: Settings = {
   activeAccount: "offline",
   msClientId: "",
   language: "system",
+  discordPresence: true,
 };
 
 export class Store {

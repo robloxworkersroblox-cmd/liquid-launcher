@@ -10,6 +10,8 @@ The source is published so you can see exactly what the launcher does. It is **n
 - Installs any release or snapshot from Mojang's version manifest (client jar, libraries, natives, assets, log config), verifying SHA-1 hashes.
 - Downloads Mojang's own bundled Java runtime for each game version automatically. You can override it per instance or globally.
 - Instances: each has its own game folder (worlds, mods, config), memory, JVM args and window size.
+- Servers: saved servers with live status (players, ping, MOTD, icon); Play joins directly.
+- Discord status (needs `DISCORD_CLIENT_ID` in `src/main/config.ts`).
 - Modpacks: browse Modrinth modpacks and install one as a ready-to-play instance, or import a `.mrpack` file.
 - Resource packs and Shaders tabs (Shaders offers to install Iris/Oculus).
 - Patch notes: "What's new" after updates and a full list in Settings (edit `src/renderer/changelog.ts` for each release).
