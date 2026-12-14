@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld("api", {
   removeMod: (id: string, file: string) => ipcRenderer.invoke("mods:remove", id, file),
   checkModUpdates: (id: string) => ipcRenderer.invoke("mods:checkUpdates", id),
   updateMod: (id: string, file: string) => ipcRenderer.invoke("mods:update", id, file),
+  msSignInInfo: () => ipcRenderer.invoke("app:msSignIn"),
   listAccounts: () => ipcRenderer.invoke("accounts:list"),
   signIn: () => ipcRenderer.invoke("accounts:signIn"),
   removeAccount: (uuid: string) => ipcRenderer.invoke("accounts:remove", uuid),

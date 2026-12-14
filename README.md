@@ -43,11 +43,13 @@ Click the **Offline ▾ / Microsoft ▾** pill on the sidebar card to switch acc
 - **Offline:** type any nickname (3–16 letters, numbers or `_`). Single-player only.
 - **Microsoft:** real sign-in (`src/main/auth.ts`): Microsoft OAuth with PKCE in a sign-in window → Xbox Live → XSTS → Minecraft services token → ownership check → profile and skin. Refresh tokens are encrypted with Electron `safeStorage` (Windows DPAPI) in `accounts.json` and renewed automatically before launches.
 
-Microsoft sign-in needs **your own client ID**:
+Microsoft sign-in needs the launcher's own **client ID**, built into the app:
 1. In the Azure portal, open App registrations → New registration. Choose "Personal Microsoft accounts only".
-2. Under Authentication, add a "Mobile and desktop applications" redirect URI: `https://login.microsoftonline.com/common/oauth2/nativeclient`, and enable "Allow public client flows".
+2. Under Authentication, add a "Mobile and desktop applications" redirect URI with the value `https://login.microsoftonline.com/common/oauth2/nativeclient`, and enable "Allow public client flows". This is a setting to paste, not a page to open: opening it in a browser just shows Microsoft's generic warning page.
 3. Apply to Mojang for Minecraft API access for that client ID. Until it's approved, Minecraft rejects sign-in with a 403.
-4. Paste the client ID under Accounts → Microsoft app setup.
+4. Put the client ID in `src/main/config.ts` (`MS_CLIENT_ID`) and release a new version.
+
+Until then, installed copies show "Microsoft sign-in isn't available yet" and players use offline mode. When running from source, the Accounts dialog shows these steps and a field to test a client ID.
 
 ## Launcher updates
 On startup the installed launcher checks this repo's latest GitHub Release. If it's newer, a popup offers **Not now** or **Install now** (downloads with progress, then restarts into the new version). The repo is set in `build.publish` in `package.json`.

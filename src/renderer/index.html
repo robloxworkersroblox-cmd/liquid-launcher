@@ -158,15 +158,25 @@
         <span class="ms-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         Sign in with Microsoft
       </button>
+      <p id="ms-unavailable" class="ms-note hidden">Microsoft sign-in isn't available in this version yet. Play offline for now; once it's ready, an update will turn it on.</p>
       <p id="accounts-error" class="error"></p>
-      <details id="ms-setup">
-        <summary>Microsoft app setup</summary>
+      <details id="ms-setup" class="hidden">
+        <summary>Microsoft sign-in setup (developer)</summary>
+        <p class="hint">Players never see this. It only appears when running the launcher from source. Do it once, then put the client ID in <code>src/main/config.ts</code> so every copy of the launcher can sign in.</p>
+        <ol class="setup-steps">
+          <li>In the Azure portal, register an app for "Personal Microsoft accounts only".</li>
+          <li>Under Authentication, add a "Mobile and desktop applications" redirect URI with this value. It's a setting to paste, not a page to open:
+            <div class="copy-field">
+              <code id="redirect-uri">https://login.microsoftonline.com/common/oauth2/nativeclient</code>
+              <button type="button" id="copy-redirect" class="btn btn-small">Copy</button>
+            </div>
+          </li>
+          <li>Apply to Mojang to approve the app for the Minecraft API.</li>
+          <li>Paste the client ID here to test sign-in:</li>
+        </ol>
         <label>Azure app client ID
           <input id="ms-client-id" spellcheck="false" autocomplete="off" placeholder="00000000-0000-0000-0000-000000000000" />
         </label>
-        <p class="hint">Microsoft sign-in needs your own app registration in the Azure portal (personal Microsoft accounts,
-          redirect URI <code>https://login.microsoftonline.com/common/oauth2/nativeclient</code>), approved by Mojang for the
-          Minecraft API. Offline mode works without it.</p>
       </details>
       <div class="dialog-actions">
         <button type="button" class="btn btn-primary" data-close>Done</button>

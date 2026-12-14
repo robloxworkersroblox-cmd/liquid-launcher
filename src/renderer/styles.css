@@ -747,3 +747,20 @@ body.prompt-page { align-items: center; justify-content: center; }
   .tab, .pill, .segmented span, .acct-pill { transition: none; }
   .tab:active, .pill:active, .segmented span:active, .acct-pill:active, .segmented span:hover, .acct-pill:hover { transform: none; }
 }
+
+/* ---------- Microsoft sign-in availability / developer setup ---------- */
+
+.ms-note {
+  margin: 0; font-size: 13px; color: var(--muted); text-align: center;
+  padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.05);
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+}
+.setup-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--muted); }
+.setup-steps li::marker { color: var(--faint); }
+.copy-field {
+  display: flex; align-items: center; gap: 8px; margin-top: 6px;
+  padding: 6px 6px 6px 10px; border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+.copy-field code { flex: 1; min-width: 0; user-select: all; }
+#ms-setup .hint { margin: 4px 0 0; }

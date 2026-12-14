@@ -11,6 +11,7 @@ import { listLoaderVersions } from "./loaders";
 import { ModManager, SearchParams } from "./modrinth";
 import { AccountStore } from "./auth";
 import { checkForUpdates, initUpdates } from "./updates";
+import { MS_CLIENT_ID } from "./config";
 
 const paths = new Paths(path.join(app.getPath("appData"), ".blocklauncher")); // folder name kept so existing instances and worlds stay
 paths.ensure();
@@ -96,9 +97,20 @@ ipcMain.handle("mods:remove", (_e, id: string, file: string) => mods.remove(stor
 ipcMain.handle("mods:checkUpdates", (_e, id: string) => mods.checkUpdates(store.get(id)));
 ipcMain.handle("mods:update", (_e, id: string, file: string) => mods.update(store.get(id), file, modLog(id)));
 
+/** The built-in client ID wins; the settings field is only a developer override when running from source. */
+function msClientId(): string {
+  if (MS_CLIENT_ID) return MS_CLIENT_ID;
+  return app.isPackaged ? "" : store.getSettings().msClientId.trim();
+}
+
+ipcMain.handle("app:msSignIn", () => ({
+  available: !!msClientId(),
+  builtIn: !!MS_CLIENT_ID,
+  developer: !app.isPackaged,
+}));
 ipcMain.handle("accounts:list", () => accounts.list());
 ipcMain.handle("accounts:signIn", async () => {
-  const account = await accounts.signIn(win, store.getSettings().msClientId.trim());
+  const account = await accounts.signIn(win, msClientId());
   store.saveSettings({ activeAccount: account.uuid });
   return account;
 });
@@ -119,7 +131,7 @@ ipcMain.handle("game:launch", async (_e, id: string) => {
     log: (line: string) => send("game:log", { id, line }),
   };
   try {
-    const clientId = settings.msClientId.trim();
+    const clientId = msClientId();
     const account =
       settings.activeAccount && settings.activeAccount !== "offline"
         ? { ...(await accounts.launchAccount(settings.activeAccount, clientId)), clientId }

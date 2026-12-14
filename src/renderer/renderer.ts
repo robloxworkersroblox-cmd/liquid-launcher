@@ -28,6 +28,12 @@ interface UiSettings {
   msClientId: string;
 }
 
+interface MsSignInInfo {
+  available: boolean; // a client ID is set, so sign-in can work
+  builtIn: boolean; // the client ID is built into this version
+  developer: boolean; // running from source, not an installed copy
+}
+
 interface MsAccount {
   uuid: string;
   name: string;
@@ -77,6 +83,7 @@ interface Api {
   listAccounts(): Promise<MsAccount[]>;
   signIn(): Promise<MsAccount>;
   removeAccount(uuid: string): Promise<void>;
+  msSignInInfo(): Promise<MsSignInInfo>;
   installUpdate(): Promise<void>;
   onUpdate(cb: (e: UpdateEvent) => void): void;
   getSettings(): Promise<UiSettings>;
@@ -864,17 +871,27 @@ function renderAccounts() {
     ),
     accountRow("offline", state.settings?.username ?? "Player", "Offline · single-player only"),
   );
-  const hasId = !!state.settings?.msClientId.trim();
+  renderMsAvailability();
+}
+
+let msInfo: MsSignInInfo = { available: false, builtIn: false, developer: false };
+
+/** Players see either a working button or a short "not available yet" note; only developers see setup. */
+function renderMsAvailability() {
+  const devId = !!clientIdInput.value.trim();
+  const canSignIn = msInfo.builtIn || (msInfo.developer ? devId : msInfo.available);
   const signin = $<HTMLButtonElement>("#ms-signin");
-  signin.disabled = !hasId;
-  signin.title = hasId ? "" : "Add your Azure app client ID under Microsoft app setup first";
+  signin.disabled = !canSignIn;
+  signin.title = canSignIn ? "" : "Microsoft sign-in isn't available yet";
+  $("#ms-unavailable").classList.toggle("hidden", canSignIn || msInfo.developer);
+  $("#ms-setup").classList.toggle("hidden", !msInfo.developer || msInfo.builtIn);
 }
 
 const accDialog = $<HTMLDialogElement>("#accounts-dialog");
 const clientIdInput = $<HTMLInputElement>("#ms-client-id");
 
 $("#account-switch").onclick = async () => {
-  accounts = await bridge.listAccounts();
+  [accounts, msInfo] = await Promise.all([bridge.listAccounts(), bridge.msSignInInfo()]);
   clientIdInput.value = state.settings?.msClientId ?? "";
   ($("#ms-setup") as HTMLDetailsElement).open = !clientIdInput.value;
   $("#accounts-error").textContent = "";
@@ -886,15 +903,21 @@ clientIdInput.addEventListener("change", async () => {
   state.settings = await bridge.saveSettings({ msClientId: clientIdInput.value.trim() });
   renderAccounts();
 });
-clientIdInput.addEventListener("input", () => {
-  $<HTMLButtonElement>("#ms-signin").disabled = !clientIdInput.value.trim();
-});
+clientIdInput.addEventListener("input", renderMsAvailability);
+
+// The redirect address is a value to paste into Azure, so it's copy-only (never a link).
+$("#copy-redirect").onclick = async () => {
+  const btn = $<HTMLButtonElement>("#copy-redirect");
+  await navigator.clipboard.writeText($("#redirect-uri").textContent ?? "");
+  btn.textContent = "Copied";
+  setTimeout(() => (btn.textContent = "Copy"), 1500);
+};
 
 $("#ms-signin").onclick = async () => {
   const btn = $<HTMLButtonElement>("#ms-signin");
   const err = $("#accounts-error");
   err.textContent = "";
-  if (clientIdInput.value.trim() !== (state.settings?.msClientId ?? "")) {
+  if (msInfo.developer && clientIdInput.value.trim() !== (state.settings?.msClientId ?? "")) {
     state.settings = await bridge.saveSettings({ msClientId: clientIdInput.value.trim() });
   }
   btn.disabled = true;
@@ -907,7 +930,7 @@ $("#ms-signin").onclick = async () => {
   } catch (e) {
     err.textContent = errText(e);
   } finally {
-    btn.disabled = !state.settings?.msClientId.trim();
+    renderMsAvailability();
   }
 };
 
