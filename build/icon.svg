@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Liquid Launcher icon: a frosted glass cube half-filled with glowing liquid, on a glass tile -->
+  <defs>
+    <!-- tile -->
+    <linearGradient id="tileBase" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14243d"/>
+      <stop offset="1" stop-color="#1c0f3a"/>
+    </linearGradient>
+    <radialGradient id="blobGreen" cx=".25" cy=".25" r=".55">
+      <stop offset="0" stop-color="#4fe38a" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#4fe38a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blobBlue" cx=".85" cy=".2" r=".55">
+      <stop offset="0" stop-color="#4f8dff" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#4f8dff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blobPurple" cx=".75" cy=".95" r=".6">
+      <stop offset="0" stop-color="#b65cff" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#b65cff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tileRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".75"/>
+      <stop offset=".45" stop-color="#fff" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".35"/>
+    </linearGradient>
+    <linearGradient id="tileGloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="tileClip"><rect x="16" y="16" width="480" height="480" rx="118"/></clipPath>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>
+    <filter id="softer" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>
+
+    <!-- liquid -->
+    <linearGradient id="liqLeft" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7dfba0" stop-opacity=".92"/>
+      <stop offset="1" stop-color="#14b36a" stop-opacity=".95"/>
+    </linearGradient>
+    <linearGradient id="liqRight" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4fe0a0" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#0c8a6a" stop-opacity=".95"/>
+    </linearGradient>
+    <linearGradient id="liqTop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d6ffe2" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#6ff3b0" stop-opacity=".85"/>
+    </linearGradient>
+
+    <!-- glass -->
+    <linearGradient id="glassTop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".1"/>
+    </linearGradient>
+    <linearGradient id="glassLeft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".04"/>
+    </linearGradient>
+    <linearGradient id="glassRight" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".03"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".35"/>
+    </linearGradient>
+    <linearGradient id="streak" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- ===== Glass tile ===== -->
+  <g clip-path="url(#tileClip)">
+    <rect x="16" y="16" width="480" height="480" fill="url(#tileBase)"/>
+    <g filter="url(#soft)">
+      <rect x="16" y="16" width="480" height="480" fill="url(#blobGreen)"/>
+      <rect x="16" y="16" width="480" height="480" fill="url(#blobBlue)"/>
+      <rect x="16" y="16" width="480" height="480" fill="url(#blobPurple)"/>
+    </g>
+    <!-- glow under the cube -->
+    <ellipse cx="256" cy="420" rx="150" ry="38" fill="#3ff59a" opacity=".45" filter="url(#soft)"/>
+    <!-- top gloss band -->
+    <path d="M16 16 H496 V190 Q256 250 16 190 Z" fill="url(#tileGloss)"/>
+  </g>
+  <rect x="17.5" y="17.5" width="477" height="477" rx="117" fill="none" stroke="url(#tileRim)" stroke-width="3"/>
+
+  <!-- ===== Cube =====
+       top face: T(256,104) L(122,181) C(256,258) R(390,181); depth 152 -->
+
+  <!-- back edges, seen through the glass -->
+  <g stroke="#fff" stroke-opacity=".22" stroke-width="2.5" fill="none">
+    <path d="M256 104 V256"/>
+    <path d="M122 333 L256 256 L390 333"/>
+  </g>
+
+  <!-- liquid: surface at 70 below the top face, wavy front edges -->
+  <g>
+    <!-- back of liquid surface (seen through) -->
+    <path d="M122 251 L256 174 L390 251 L256 328 Z" fill="url(#liqTop)"/>
+    <!-- left face liquid -->
+    <path d="M122 251 Q156 258 178 280 T256 328 L256 410 L122 333 Z" fill="url(#liqLeft)"/>
+    <!-- right face liquid -->
+    <path d="M256 328 Q282 300 318 285 T390 251 L390 333 L256 410 Z" fill="url(#liqRight)"/>
+    <!-- wave crest highlights -->
+    <path d="M122 251 Q156 258 178 280 T256 328" fill="none" stroke="#eafff0" stroke-width="4" stroke-linecap="round" opacity=".9"/>
+    <path d="M256 328 Q282 300 318 285 T390 251" fill="none" stroke="#eafff0" stroke-width="4" stroke-linecap="round" opacity=".75"/>
+    <!-- bubbles -->
+    <g fill="#fff" fill-opacity=".25" stroke="#fff" stroke-opacity=".85" stroke-width="2.5">
+      <circle cx="176" cy="345" r="10"/>
+      <circle cx="205" cy="318" r="6"/>
+      <circle cx="318" cy="350" r="12"/>
+      <circle cx="345" cy="318" r="5.5"/>
+      <circle cx="232" cy="375" r="5"/>
+    </g>
+    <!-- inner glow -->
+    <ellipse cx="256" cy="345" rx="70" ry="30" fill="#bfffd6" opacity=".35" filter="url(#softer)"/>
+  </g>
+
+  <!-- frosted glass faces -->
+  <path d="M122 181 L256 258 L256 410 L122 333 Z" fill="url(#glassLeft)"/>
+  <path d="M390 181 L256 258 L256 410 L390 333 Z" fill="url(#glassRight)"/>
+  <path d="M256 104 L390 181 L256 258 L122 181 Z" fill="url(#glassTop)"/>
+
+  <!-- specular streaks -->
+  <path d="M140 205 L150 210 L150 300 L140 294 Z" fill="url(#streak)" opacity=".85"/>
+  <path d="M160 216 L166 220 L166 262 L160 258 Z" fill="url(#streak)" opacity=".6"/>
+  <path d="M200 140 Q256 118 330 150 Q262 136 210 152 Z" fill="#fff" opacity=".55"/>
+
+  <!-- glass rims -->
+  <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M122 181 L256 104 L390 181" stroke="url(#rim)" stroke-width="5"/>
+    <path d="M122 181 L256 258 L390 181" stroke="#fff" stroke-opacity=".75" stroke-width="4"/>
+    <path d="M256 258 V410" stroke="#fff" stroke-opacity=".7" stroke-width="4"/>
+    <path d="M122 181 V333 L256 410 L390 333 V181" stroke="#fff" stroke-opacity=".55" stroke-width="4"/>
+  </g>
+  <!-- sparkle on the top corner -->
+  <circle cx="256" cy="106" r="5" fill="#fff"/>
+  <circle cx="256" cy="106" r="14" fill="#fff" opacity=".35" filter="url(#softer)"/>
+</svg>

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.modrinth.com https://textures.minecraft.net" />
+  <title>Liquid Launcher</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <img class="logo" src="logo.svg" alt="" />
+      <span>Liquid Launcher</span>
+    </div>
+    <div class="sidebar-label">Instances</div>
+    <ul id="instance-list" class="instance-list"></ul>
+    <div class="profile">
+      <div id="avatar" class="avatar" aria-hidden="true">P</div>
+      <div class="profile-body">
+        <div class="profile-top">
+          <label for="nickname" id="profile-label">Nickname</label>
+          <button id="account-switch" class="acct-pill" title="Switch account">Offline ▾</button>
+        </div>
+        <input id="nickname" maxlength="16" spellcheck="false" autocomplete="off" placeholder="Your nickname" />
+        <div id="ms-name" class="ms-name hidden"></div>
+        <div id="nickname-hint" class="profile-hint"></div>
+      </div>
+    </div>
+    <button id="new-instance" class="btn btn-ghost wide">+ New instance</button>
+    <button id="open-settings" class="btn btn-ghost wide">Settings</button>
+  </aside>
+
+  <main class="content">
+    <section id="empty-state" class="empty hidden">
+      <h1>No instances yet</h1>
+      <p>Create an instance to pick a Minecraft version and, if you want mods, a loader.</p>
+      <button id="empty-create" class="btn btn-primary">Create instance</button>
+    </section>
+
+    <section id="detail" class="detail hidden">
+      <header class="detail-header">
+        <div>
+          <h1 id="d-name"></h1>
+          <div id="d-meta" class="meta"></div>
+        </div>
+        <div class="actions">
+          <button id="d-folder" class="btn btn-ghost">Open folder</button>
+          <button id="d-edit" class="btn btn-ghost">Edit</button>
+          <button id="d-delete" class="btn btn-ghost danger">Delete</button>
+        </div>
+      </header>
+
+      <div class="play-row">
+        <button id="d-play" class="btn btn-play">Play</button>
+        <div class="progress-wrap">
+          <div id="d-stage" class="stage">Ready</div>
+          <div class="progress"><div id="d-bar" class="bar"></div></div>
+        </div>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="log" role="tab">Game log</button>
+        <button class="tab" data-tab="mods" role="tab">Mods <span id="mods-count" class="count"></span></button>
+      </nav>
+
+      <div id="tab-log" class="tab-panel">
+        <div class="log-header">
+          <span></span>
+          <button id="d-clear" class="btn btn-small">Clear</button>
+        </div>
+        <pre id="d-log" class="log"></pre>
+      </div>
+
+      <div id="tab-mods" class="tab-panel hidden">
+        <div class="mods-toolbar">
+          <div class="pill-group">
+            <button class="pill active" data-modview="installed">Installed</button>
+            <button class="pill" data-modview="browse">Browse Modrinth</button>
+          </div>
+          <input id="mod-search" type="search" placeholder="Search Modrinth…" class="grow" />
+          <select id="mod-sort" title="Sort">
+            <option value="relevance">Relevance</option>
+            <option value="downloads">Downloads</option>
+            <option value="follows">Follows</option>
+            <option value="updated">Recently updated</option>
+            <option value="newest">Newest</option>
+          </select>
+          <button id="mod-updates" class="btn btn-ghost">Check for updates</button>
+          <button id="mod-folder" class="btn btn-ghost">Mods folder</button>
+        </div>
+        <p id="mods-note" class="note"></p>
+        <ul id="mod-list" class="mod-list"></ul>
+        <button id="mod-more" class="btn btn-ghost hidden">Load more</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Create / edit instance -->
+  <dialog id="instance-dialog">
+    <form id="instance-form" method="dialog">
+      <h2 id="instance-title">New instance</h2>
+      <label>Name <input name="name" required maxlength="48" /></label>
+      <div class="row">
+        <label class="grow">Minecraft version <select name="mcVersion" required></select></label>
+        <label class="check"><input type="checkbox" name="snapshots" /> Snapshots</label>
+      </div>
+      <fieldset class="segmented" id="loader-pick">
+        <legend>Mod loader</legend>
+        <label><input type="radio" name="loader" value="vanilla" checked /><span>Vanilla</span></label>
+        <label><input type="radio" name="loader" value="fabric" /><span>Fabric</span></label>
+        <label><input type="radio" name="loader" value="quilt" /><span>Quilt</span></label>
+        <label><input type="radio" name="loader" value="forge" /><span>Forge</span></label>
+        <label><input type="radio" name="loader" value="neoforge" /><span>NeoForge</span></label>
+      </fieldset>
+      <label id="loader-version-label">Loader version <select name="loaderVersion"></select></label>
+      <details>
+        <summary>Advanced</summary>
+        <label>Memory (MB, blank = default) <input name="memoryMb" type="number" min="512" step="256" /></label>
+        <label>Java executable (blank = automatic) <input name="javaPath" placeholder="C:\Program Files\Java\...\bin\javaw.exe" /></label>
+        <label>Extra JVM arguments <input name="jvmArgs" /></label>
+        <div class="row">
+          <label class="grow">Window width <input name="width" type="number" min="320" /></label>
+          <label class="grow">Window height <input name="height" type="number" min="240" /></label>
+        </div>
+      </details>
+      <p id="instance-error" class="error"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="instance-submit">Create</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Settings -->
+  <dialog id="settings-dialog">
+    <form id="settings-form" method="dialog">
+      <h2>Settings</h2>
+      <label>Offline username <input name="username" required pattern="[A-Za-z0-9_]{3,16}" title="3–16 letters, digits or _" /></label>
+      <p class="hint">Offline mode is for single-player testing only. Online play needs a Microsoft account that owns Minecraft.</p>
+      <label>Default memory (MB) <input name="memoryMb" type="number" min="512" step="256" required /></label>
+      <label>Java executable for all instances (blank = Mojang's bundled Java) <input name="javaPath" /></label>
+      <label>Extra JVM arguments <input name="jvmArgs" /></label>
+      <label class="check"><input type="checkbox" name="showSnapshots" /> Show snapshots by default</label>
+      <label class="check"><input type="checkbox" name="closeOnLaunch" /> Minimize launcher while playing</label>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Accounts -->
+  <dialog id="accounts-dialog">
+    <form method="dialog">
+      <h2>Accounts</h2>
+      <ul id="account-list" class="account-list"></ul>
+      <button type="button" id="ms-signin" class="btn btn-ms">
+        <span class="ms-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        Sign in with Microsoft
+      </button>
+      <p id="accounts-error" class="error"></p>
+      <details id="ms-setup">
+        <summary>Microsoft app setup</summary>
+        <label>Azure app client ID
+          <input id="ms-client-id" spellcheck="false" autocomplete="off" placeholder="00000000-0000-0000-0000-000000000000" />
+        </label>
+        <p class="hint">Microsoft sign-in needs your own app registration in the Azure portal (personal Microsoft accounts,
+          redirect URI <code>https://login.microsoftonline.com/common/oauth2/nativeclient</code>), approved by Mojang for the
+          Minecraft API. Offline mode works without it.</p>
+      </details>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-primary" data-close>Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Launcher update -->
+  <dialog id="update-dialog" aria-labelledby="update-title">
+    <div class="update-body">
+      <img class="update-icon" src="logo.svg" alt="" />
+      <h2 id="update-title">New version available</h2>
+      <p id="update-text" class="update-text"></p>
+      <div id="update-notes" class="update-notes hidden"></div>
+      <div id="update-progress" class="progress hidden"><div id="update-bar" class="bar"></div></div>
+      <p id="update-status" class="update-status"></p>
+      <div class="update-actions">
+        <button type="button" id="update-later" class="btn btn-ghost">Not now</button>
+        <button type="button" id="update-install" class="btn btn-primary" autofocus>Install now</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

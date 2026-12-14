@@ -1,0 +1,85 @@
+{
+  "name": "liquid-launcher",
+  "productName": "Liquid Launcher",
+  "version": "0.3.0",
+  "description": "A liquid-glass Minecraft: Java Edition launcher with instances, mod loaders and a Modrinth mod browser",
+  "author": "Liquid Launcher",
+  "main": "dist/main/main.js",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-static.js",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "icon": "electron scripts/render-icon.js",
+    "dist": "npm run build && electron-builder --win --publish never"
+  },
+  "build": {
+    "appId": "app.blocklauncher.launcher",
+    "productName": "Liquid Launcher",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "!dist/**/*.map",
+      "package.json",
+      "build/icon.png"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Liquid Launcher",
+      "include": "build/installer.nsh",
+      "artifactName": "LiquidLauncher-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "LiquidLauncher-Portable-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "robloxworkersroblox-cmd",
+        "repo": "liquid-launcher",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.16",
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "@types/adm-zip": "^0.5.5",
+    "@types/node": "^20.14.0",
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.6.0"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/robloxworkersroblox-cmd/liquid-launcher.git"
+  }
+}

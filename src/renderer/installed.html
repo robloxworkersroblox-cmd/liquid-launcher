@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'" />
+  <title>Liquid Launcher</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="prompt-page">
+  <main class="prompt-card" role="alertdialog" aria-labelledby="prompt-title" aria-describedby="prompt-text">
+    <img class="prompt-icon" src="logo.svg" alt="" />
+    <h1 id="prompt-title">Already installed</h1>
+    <p id="prompt-text">Liquid Launcher <span id="prompt-version"></span> is already on this PC. There's nothing to install.</p>
+    <div class="prompt-actions">
+      <button id="prompt-close" class="btn btn-ghost">Close</button>
+      <button id="prompt-run" class="btn btn-primary" autofocus>Run</button>
+    </div>
+  </main>
+  <script src="installed.js"></script>
+</body>
+</html>
