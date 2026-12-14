@@ -117,215 +117,159 @@ html.acrylic body::before { opacity: 0.75; }
 .instance-list .sub { color: var(--muted); font-size: 12px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
 
-/* ---------- Buttons: layered liquid glass ----------
-   body    translucent tinted fill + backdrop blur/saturation
-   rim     bright top edge, softer bottom edge (inset shadows)
-   gloss   ::before, a curved highlight over the top half
-   caustic light pooling at the bottom edge (inset glow)
-   light   ::after, a specular spot that follows the cursor (--mx/--my set in JS)
-   depth   contact shadow + soft drop shadow (+ coloured glow on tinted buttons)
-   Hover lifts the glass; pressing squishes it down.                        */
+/* ---------- Buttons: iOS-style Liquid Glass ----------
+   Clean capsules of frosted glass, like iOS 26:
+   - uniform translucent fill with background blur
+   - a thin rim of light, brightest at the top-left
+   - soft, shallow shadow (no gloss band)
+   - white semibold labels; tinted glass for prominent actions
+   - pressing brightens the glass and swells it slightly, with light at the touch point */
 
 .btn {
-  --tint-top: rgba(255, 255, 255, 0.16);
-  --tint-bottom: rgba(255, 255, 255, 0.05);
-  --rim: rgba(255, 255, 255, 0.24);
-  --glow: rgba(0, 0, 0, 0);
-  --ink: var(--text);
+  --fill: rgba(255, 255, 255, 0.1);
+  --fill-hover: rgba(255, 255, 255, 0.15);
+  --fill-press: rgba(255, 255, 255, 0.24);
+  --rim-hi: rgba(255, 255, 255, 0.42);
+  --rim-lo: rgba(255, 255, 255, 0.1);
+  --ink: #ffffff;
 
   position: relative;
   isolation: isolate;
   overflow: hidden;
   font: inherit;
+  font-weight: 590;
+  letter-spacing: -0.005em;
   color: var(--ink);
   cursor: pointer;
-  padding: 8px 16px;
+  padding: 8px 18px;
+  min-height: 34px;
   border-radius: 999px;
-  background: linear-gradient(180deg, var(--tint-top), var(--tint-bottom));
-  border: 1px solid var(--rim);
-  backdrop-filter: blur(16px) saturate(190%);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  background: var(--fill);
+  backdrop-filter: blur(20px) saturate(180%);
   box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.6),
-    inset 0 -1px 0.5px rgba(255, 255, 255, 0.14),
-    inset 0 -10px 14px -10px rgba(255, 255, 255, 0.35),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
-    0 1px 2px rgba(0, 0, 0, 0.3),
-    0 8px 20px -6px rgba(0, 0, 0, 0.45),
-    0 10px 28px -10px var(--glow);
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
+    inset 1px 1px 0 var(--rim-hi),
+    inset -1px -1px 0 var(--rim-lo),
+    inset 0 0 8px rgba(255, 255, 255, 0.05),
+    0 4px 14px rgba(0, 0, 0, 0.16);
   transition:
-    transform 0.28s cubic-bezier(0.25, 1.6, 0.45, 1),
-    box-shadow 0.25s ease,
-    background 0.25s ease,
-    border-color 0.25s ease,
-    filter 0.25s ease;
+    transform 0.35s cubic-bezier(0.2, 1.4, 0.4, 1),
+    background-color 0.2s ease,
+    background 0.2s ease,
+    box-shadow 0.25s ease;
 }
 
-/* gloss: a curved sheet of light across the top half */
-.btn::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  left: 4%;
-  right: 4%;
-  top: 1px;
-  height: 52%;
-  border-radius: 999px 999px 60% 60% / 999px 999px 40% 40%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.06) 85%, rgba(255, 255, 255, 0));
-  opacity: 0.75;
-  pointer-events: none;
-  transition: opacity 0.25s ease;
-}
-
-/* moving specular highlight (position comes from the cursor) */
+/* light where you press */
 .btn::after {
   content: "";
   position: absolute;
   z-index: -1;
   inset: 0;
   border-radius: inherit;
-  background: radial-gradient(circle 70px at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0) 70%);
+  background: radial-gradient(circle 60px at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 70%);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.3s ease;
 }
 
-.btn:hover {
-  transform: translateY(-1.5px) scale(1.015);
-  border-color: rgba(255, 255, 255, 0.38);
-  box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.75),
-    inset 0 -1px 0.5px rgba(255, 255, 255, 0.18),
-    inset 0 -12px 16px -10px rgba(255, 255, 255, 0.45),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
-    0 2px 3px rgba(0, 0, 0, 0.28),
-    0 14px 30px -8px rgba(0, 0, 0, 0.5),
-    0 14px 36px -10px var(--glow);
-}
-.btn:hover::after { opacity: 1; }
-.btn:hover::before { opacity: 0.95; }
-
+.btn:hover { background: var(--fill-hover); }
 .btn:active {
-  transform: translateY(1px) scale(0.965, 0.95);
-  transition-duration: 0.08s;
+  background: var(--fill-press);
+  transform: scale(1.04);
+  transition-duration: 0.12s;
   box-shadow:
-    inset 0 2px 6px rgba(0, 0, 0, 0.28),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.35),
-    inset 0 -8px 12px -10px rgba(255, 255, 255, 0.3),
-    0 1px 1px rgba(0, 0, 0, 0.3),
-    0 3px 8px -4px rgba(0, 0, 0, 0.4),
-    0 4px 14px -8px var(--glow);
+    inset 1px 1px 0 var(--rim-hi),
+    inset -1px -1px 0 var(--rim-lo),
+    inset 0 0 12px rgba(255, 255, 255, 0.12),
+    0 6px 20px rgba(0, 0, 0, 0.2);
 }
-.btn:active::before { opacity: 0.5; }
-
-.btn:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.8); outline-offset: 3px; }
+.btn:active::after { opacity: 1; transition-duration: 0.05s; }
+.btn:focus-visible { outline: 2px solid rgba(10, 132, 255, 0.9); outline-offset: 2px; }
 .btn:disabled,
 .btn:disabled:hover,
 .btn:disabled:active {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: default;
   transform: none;
-  filter: saturate(0.6);
+  background: var(--fill);
 }
 .btn:disabled::after { opacity: 0; }
 
-/* variants */
-.btn-ghost { --tint-top: rgba(255, 255, 255, 0.09); --tint-bottom: rgba(255, 255, 255, 0.02); --rim: rgba(255, 255, 255, 0.18); }
-.btn-ghost::before { opacity: 0.45; }
+/* plain glass, a little clearer */
+.btn-ghost {
+  --fill: rgba(255, 255, 255, 0.07);
+  --fill-hover: rgba(255, 255, 255, 0.12);
+  --rim-hi: rgba(255, 255, 255, 0.32);
+}
 
+/* prominent: iOS system green, tinted glass */
 .btn-primary {
-  --tint-top: rgba(140, 250, 170, 0.82);
-  --tint-bottom: rgba(30, 175, 80, 0.72);
-  --rim: rgba(200, 255, 215, 0.65);
-  --glow: rgba(70, 225, 120, 0.75);
-  --ink: #03210d;
-  font-weight: 650;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  --fill: rgba(48, 209, 88, 0.88);
+  --fill-hover: rgba(60, 220, 100, 0.92);
+  --fill-press: rgba(90, 232, 125, 0.95);
+  --rim-hi: rgba(255, 255, 255, 0.5);
+  --rim-lo: rgba(0, 0, 0, 0.08);
+  --ink: #ffffff;
+  font-weight: 620;
+  box-shadow:
+    inset 1px 1px 0 var(--rim-hi),
+    inset -1px -1px 0 var(--rim-lo),
+    0 4px 16px rgba(48, 209, 88, 0.28);
 }
 
-.danger { color: var(--danger); }
-.btn.danger { --glow: rgba(255, 90, 90, 0.35); --rim: rgba(255, 150, 150, 0.3); }
+/* destructive: red label on glass, as on iOS */
+.danger { color: #ff453a; }
+.btn.danger { --ink: #ff453a; }
 
-.btn-small { padding: 4px 12px; font-size: 12px; }
-.btn-small::after { background: radial-gradient(circle 40px at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0) 70%); }
-.btn.wide { width: 100%; text-align: left; border-radius: var(--r-md); padding: 11px 15px; }
-.btn.wide::before {
-  left: 2%; right: 2%; height: 55%;
-  border-radius: var(--r-md) var(--r-md) 50% 50% / var(--r-md) var(--r-md) 20% 20%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.04) 70%, rgba(255, 255, 255, 0));
-  opacity: 0.6;
-}
+.btn-small { padding: 5px 13px; min-height: 28px; font-size: 12.5px; }
+.btn.wide { width: 100%; text-align: left; border-radius: 14px; padding: 11px 16px; }
 .btn-installed {
-  --tint-top: rgba(255, 255, 255, 0.05); --tint-bottom: rgba(255, 255, 255, 0.02); --rim: rgba(255, 255, 255, 0.12);
-  color: var(--muted);
+  --fill: rgba(255, 255, 255, 0.05);
+  --rim-hi: rgba(255, 255, 255, 0.2);
+  --ink: var(--muted);
 }
 
-/* the big Play button: thick, saturated liquid glass */
+/* the big Play button: large prominent green capsule */
 .btn-play {
-  --tint-top: rgba(150, 252, 178, 0.9);
-  --tint-bottom: rgba(25, 170, 75, 0.82);
-  --rim: rgba(215, 255, 225, 0.8);
-  --glow: rgba(70, 230, 120, 0.85);
-  --ink: #022010;
+  --fill: rgba(48, 209, 88, 0.92);
+  --fill-hover: rgba(62, 220, 102, 0.95);
+  --fill-press: rgba(95, 235, 130, 0.97);
+  --rim-hi: rgba(255, 255, 255, 0.55);
+  --rim-lo: rgba(0, 0, 0, 0.1);
+  --ink: #ffffff;
   font-size: 19px;
-  font-weight: 750;
-  letter-spacing: 0.02em;
-  padding: 16px 56px;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+  font-weight: 650;
+  letter-spacing: 0;
+  padding: 15px 56px;
   box-shadow:
-    inset 0 1.5px 0.5px rgba(255, 255, 255, 0.85),
-    inset 0 -2px 1px rgba(255, 255, 255, 0.25),
-    inset 0 -16px 22px -12px rgba(220, 255, 230, 0.7),
-    inset 0 6px 14px -8px rgba(255, 255, 255, 0.4),
-    0 2px 3px rgba(0, 40, 15, 0.35),
-    0 14px 30px -8px rgba(0, 0, 0, 0.5),
-    0 16px 44px -10px var(--glow);
+    inset 1px 1px 0 var(--rim-hi),
+    inset -1px -1px 0 var(--rim-lo),
+    0 8px 28px rgba(48, 209, 88, 0.35);
 }
-.btn-play::before { left: 7%; right: 7%; height: 50%; opacity: 0.85; }
-.btn-play::after { background: radial-gradient(circle 110px at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 70%); }
-.btn-play:hover {
-  transform: translateY(-2px) scale(1.025);
-  box-shadow:
-    inset 0 1.5px 0.5px rgba(255, 255, 255, 0.95),
-    inset 0 -2px 1px rgba(255, 255, 255, 0.3),
-    inset 0 -18px 24px -12px rgba(230, 255, 238, 0.8),
-    inset 0 6px 14px -8px rgba(255, 255, 255, 0.5),
-    0 3px 4px rgba(0, 40, 15, 0.3),
-    0 20px 40px -10px rgba(0, 0, 0, 0.55),
-    0 22px 60px -10px var(--glow);
-}
-.btn-play:active {
-  transform: translateY(1.5px) scale(0.97, 0.94);
-  box-shadow:
-    inset 0 3px 10px rgba(0, 50, 20, 0.35),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.5),
-    inset 0 -10px 16px -12px rgba(220, 255, 230, 0.5),
-    0 1px 2px rgba(0, 40, 15, 0.3),
-    0 6px 16px -8px var(--glow);
-}
+.btn-play::after { background: radial-gradient(circle 100px at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 70%); }
+.btn-play:active { box-shadow: inset 1px 1px 0 var(--rim-hi), inset -1px -1px 0 var(--rim-lo), 0 10px 34px rgba(48, 209, 88, 0.45); }
 .btn-play.stop {
-  --tint-top: rgba(255, 170, 170, 0.9);
-  --tint-bottom: rgba(220, 60, 60, 0.82);
-  --rim: rgba(255, 220, 220, 0.8);
-  --glow: rgba(255, 90, 90, 0.8);
-  --ink: #2a0404;
+  --fill: rgba(255, 69, 58, 0.9);
+  --fill-hover: rgba(255, 85, 75, 0.93);
+  --fill-press: rgba(255, 115, 105, 0.96);
+  box-shadow: inset 1px 1px 0 var(--rim-hi), inset -1px -1px 0 var(--rim-lo), 0 8px 28px rgba(255, 69, 58, 0.35);
 }
 
-/* Microsoft sign-in: clear, bright glass */
+/* Microsoft sign-in: bright white capsule with dark label */
 .btn-ms {
-  --tint-top: rgba(255, 255, 255, 0.92);
-  --tint-bottom: rgba(220, 226, 238, 0.82);
-  --rim: rgba(255, 255, 255, 0.95);
-  --glow: rgba(140, 180, 255, 0.45);
-  --ink: #1b1f2a;
+  --fill: rgba(255, 255, 255, 0.92);
+  --fill-hover: rgba(255, 255, 255, 0.97);
+  --fill-press: #ffffff;
+  --rim-hi: rgba(255, 255, 255, 1);
+  --rim-lo: rgba(0, 0, 0, 0.06);
+  --ink: #1c1c1e;
   display: flex; align-items: center; justify-content: center; gap: 10px;
-  font-weight: 650; padding: 11px 16px; border-radius: var(--r-md);
-  text-shadow: none;
+  padding: 11px 16px; border-radius: 14px;
 }
-.btn-ms::before { border-radius: var(--r-md) var(--r-md) 50% 50% / var(--r-md) var(--r-md) 30% 30%; opacity: 0.9; }
+.btn-ms::after { background: radial-gradient(circle 60px at var(--mx, 50%) var(--my, 50%), rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0) 70%); }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn, .btn:hover, .btn:active { transition: none; transform: none; }
+  .btn, .btn:active { transition: none; transform: none; }
 }
 
 /* ---------- Main area ---------- */
@@ -597,70 +541,76 @@ body.prompt-page { align-items: center; justify-content: center; }
 .prompt-actions { display: flex; gap: 10px; }
 .prompt-actions .btn { min-width: 110px; padding: 9px 18px; }
 
-/* ---------- Liquid glass for small controls ---------- */
+/* ---------- iOS-style small controls ---------- */
 
-/* selected tab / view pill: a raised glass lozenge */
+/* Tabs and the Installed / Browse switcher: iOS segmented control */
+.tabs { gap: 2px; padding: 2px; border-radius: 10px; background: rgba(118, 118, 128, 0.24); width: fit-content; margin-bottom: 0; }
+.tab, .pill {
+  font-weight: 560; color: rgba(255, 255, 255, 0.85);
+  border: 0.5px solid transparent; border-radius: 8px; padding: 6px 18px;
+  transition: background 0.25s ease, box-shadow 0.25s ease, transform 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.tab:hover, .pill:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
 .tab.active, .pill.active {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.07));
-  border-color: rgba(255, 255, 255, 0.3);
-  backdrop-filter: blur(14px) saturate(190%);
-  box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.7),
-    inset 0 -1px 0.5px rgba(255, 255, 255, 0.15),
-    inset 0 -8px 12px -8px rgba(255, 255, 255, 0.35),
-    0 1px 2px rgba(0, 0, 0, 0.25),
-    0 6px 16px -6px rgba(0, 0, 0, 0.45);
+  color: #fff;
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.12);
+  backdrop-filter: none;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.25), 0 3px 8px rgba(0, 0, 0, 0.18), 0 1px 1px rgba(0, 0, 0, 0.12);
 }
-.tab, .pill { transition: background 0.25s, box-shadow 0.25s, color 0.2s, transform 0.25s cubic-bezier(0.25, 1.6, 0.45, 1); }
-.tab:active, .pill:active { transform: scale(0.96); }
-/* the pill tray is a recessed glass channel */
-.pill-group { box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.1), 0 1px 0 rgba(255, 255, 255, 0.08); }
+.tab:active, .pill:active { transform: scale(0.97); }
+.pill-group { border-radius: 10px; padding: 2px; gap: 2px; background: rgba(118, 118, 128, 0.24); border: 0; backdrop-filter: none; box-shadow: none; }
+.pill { border-radius: 8px; }
 
-/* loader chips in the instance dialog */
+/* loader chips in the instance dialog: glass capsules, green when chosen */
 .segmented span {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03));
-  box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.45),
-    inset 0 -6px 10px -8px rgba(255, 255, 255, 0.3),
-    0 1px 2px rgba(0, 0, 0, 0.25),
-    0 4px 12px -6px rgba(0, 0, 0, 0.4);
-  transition: transform 0.25s cubic-bezier(0.25, 1.6, 0.45, 1), background 0.2s, box-shadow 0.2s;
-  display: inline-block;
+  font-weight: 560; padding: 6px 15px; display: inline-block;
+  background: rgba(255, 255, 255, 0.08);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.3), inset -1px -1px 0 rgba(255, 255, 255, 0.06);
+  transition: background 0.2s, transform 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
 }
-.segmented span:hover { transform: translateY(-1px); }
-.segmented span:active { transform: scale(0.95); }
+.segmented span:hover { background: rgba(255, 255, 255, 0.13); transform: none; }
+.segmented span:active { transform: scale(1.05); }
 .segmented input:checked + span {
-  background: linear-gradient(180deg, rgba(140, 250, 170, 0.85), rgba(30, 175, 80, 0.75));
-  border-color: rgba(200, 255, 215, 0.7);
-  box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.85),
-    inset 0 -8px 12px -8px rgba(220, 255, 230, 0.7),
-    0 1px 2px rgba(0, 40, 15, 0.3),
-    0 8px 22px -8px rgba(70, 225, 120, 0.75);
+  color: #fff; font-weight: 620;
+  background: rgba(48, 209, 88, 0.88);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.5), 0 3px 12px rgba(48, 209, 88, 0.3);
 }
 
 /* account pill on the sidebar card */
 .acct-pill {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.05));
-  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.6), inset 0 -4px 6px -4px rgba(255, 255, 255, 0.3), 0 2px 6px -2px rgba(0, 0, 0, 0.4);
-  transition: transform 0.25s cubic-bezier(0.25, 1.6, 0.45, 1), background 0.2s;
+  font-weight: 560;
+  background: rgba(255, 255, 255, 0.12);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.35), inset -1px -1px 0 rgba(255, 255, 255, 0.06);
+  transition: background 0.2s, transform 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
 }
-.acct-pill:hover { transform: translateY(-1px); }
-.acct-pill:active { transform: scale(0.94); }
-.acct-pill.ms { background: linear-gradient(180deg, rgba(130, 180, 255, 0.45), rgba(60, 120, 255, 0.22)); }
+.acct-pill:hover { background: rgba(255, 255, 255, 0.18); transform: none; }
+.acct-pill:active { transform: scale(1.06); }
+.acct-pill.ms { background: rgba(10, 132, 255, 0.55); }
 
-/* toggle switch: recessed track, glass-bead knob */
-.switch span { box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.4), inset 0 -1px 0 rgba(255, 255, 255, 0.12); }
+/* iOS toggle: grey track, green when on, white knob */
+.switch { width: 46px; height: 28px; }
+.switch span {
+  background: rgba(120, 120, 128, 0.36);
+  border: 0;
+  box-shadow: none;
+  transition: background 0.25s ease;
+}
 .switch span::after {
-  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #eef2f8 45%, #c9d0dc 100%);
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4), inset 0 -1px 2px rgba(0, 0, 0, 0.12), inset 0 1px 1px rgba(255, 255, 255, 0.9);
+  width: 24px; height: 24px; top: 2px; left: 2px;
+  background: #ffffff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 3px 1px rgba(0, 0, 0, 0.06), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  transition: transform 0.3s cubic-bezier(0.3, 1.3, 0.5, 1), width 0.2s ease;
 }
-.switch input:checked + span {
-  background: linear-gradient(180deg, rgba(140, 250, 170, 0.85), rgba(30, 175, 80, 0.75));
-  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.6), inset 0 -4px 6px -4px rgba(220, 255, 230, 0.6), 0 0 14px -2px rgba(70, 225, 120, 0.6);
-}
-.switch input:active + span::after { width: 22px; }
-.switch input:checked:active + span::after { transform: translateX(14px); }
+.switch input:checked + span { background: #30d158; box-shadow: none; }
+.switch input:checked + span::after { transform: translateX(18px); }
+/* the knob stretches while pressed, like iOS */
+.switch input:active + span::after { width: 30px; }
+.switch input:checked:active + span::after { transform: translateX(12px); }
+.switch input:focus-visible + span { outline: 2px solid rgba(10, 132, 255, 0.9); outline-offset: 2px; }
 
 /* ---------- Launcher update popup ---------- */
 

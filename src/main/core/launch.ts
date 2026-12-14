@@ -113,7 +113,7 @@ export async function launchInstance(
     classpath_separator: path.delimiter,
     classpath,
     launcher_name: "LiquidLauncher",
-    launcher_version: "0.3.0",
+    launcher_version: "0.3.1",
     resolution_width: String(instance.width ?? 854),
     resolution_height: String(instance.height ?? 480),
   };
