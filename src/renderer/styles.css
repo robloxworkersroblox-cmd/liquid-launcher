@@ -955,3 +955,13 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid rgb
 /* the add-server form is a single row (not the stacked dialog form layout) */
 #servers-dialog form.srv-form { flex-direction: row; align-items: center; padding: 0; gap: 8px; }
 #servers-dialog form.srv-form #srv-address { flex: 1; min-width: 0; }
+
+/* ---------- Source badges (Modrinth / CurseForge) ---------- */
+
+.src-badge {
+  font-size: 10.5px; font-weight: 650; letter-spacing: 0.02em;
+  padding: 1px 7px; border-radius: 999px; align-self: center;
+  border: 0.5px solid transparent;
+}
+.src-badge.mr { color: #7ef0a0; background: rgba(48, 209, 88, 0.14); border-color: rgba(48, 209, 88, 0.3); }
+.src-badge.cf { color: #ffb38a; background: rgba(241, 100, 54, 0.16); border-color: rgba(241, 100, 54, 0.35); }

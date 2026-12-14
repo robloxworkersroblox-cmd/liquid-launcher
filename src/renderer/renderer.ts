@@ -60,13 +60,14 @@ interface ModHit {
   downloads: number;
   icon_url?: string | null;
   date_modified: string;
+  source?: "modrinth" | "curseforge";
 }
 
 interface InstalledMod {
   filename: string;
   enabled: boolean;
   size: number;
-  meta?: { projectId: string; versionId: string; title: string; versionNumber: string; iconUrl?: string | null; dependency?: boolean };
+  meta?: { projectId: string; versionId: string; title: string; versionNumber: string; iconUrl?: string | null; dependency?: boolean; source?: "curseforge" };
 }
 
 type UpdateEvent =
@@ -100,7 +101,12 @@ interface Api {
   updateInstance(id: string, patch: Partial<UiInstance>): Promise<UiInstance>;
   deleteInstance(id: string): Promise<void>;
   openFolder(id: string, sub?: string): Promise<string>;
-  searchContent(id: string, type: string, params: { query: string; sort: string; offset: number }): Promise<{ hits: ModHit[]; total_hits: number }>;
+  searchContent(
+    id: string,
+    type: string,
+    params: { query: string; sort: string; offset: number; cfOffset: number },
+  ): Promise<{ hits: ModHit[]; total_hits: number; next: { offset: number; cfOffset: number }; hasMore: boolean; curseforge: boolean }>;
+  openCurseForge(url: string): Promise<void>;
   listContent(id: string, type: string): Promise<InstalledMod[]>;
   installedProjects(id: string, type: string): Promise<string[]>;
   installContent(id: string, type: string, projectId: string): Promise<string[]>;
@@ -692,6 +698,8 @@ const mods = {
   updates: {} as Record<string, string>,
   hits: [] as ModHit[],
   total: 0,
+  next: { offset: 0, cfOffset: 0 }, // each site pages separately
+  hasMore: false,
   searching: false,
   searchSeq: 0,
   busy: new Set<string>(), // project ids or file names with an operation in flight
@@ -702,6 +710,7 @@ const mods = {
 function resetMods(all = true) {
   Object.assign(mods, {
     loaded: false, installed: [], installedProjects: new Set(), updates: {}, hits: [], total: 0, error: "", view: mods.view,
+    next: { offset: 0, cfOffset: 0 }, hasMore: false,
   });
   mods.busy.clear();
   ($("#mod-search") as HTMLInputElement).value = "";
@@ -714,6 +723,12 @@ function errText(err: unknown): string {
 
 function compact(n: number): string {
   return Intl.NumberFormat(tLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
+}
+
+/** Small badge saying which site a result comes from. */
+function sourceBadge(source?: "modrinth" | "curseforge"): HTMLElement {
+  const cf = source === "curseforge";
+  return el("span", `src-badge ${cf ? "cf" : "mr"}`, cf ? "CurseForge" : "Modrinth");
 }
 
 function modIcon(url: string | null | undefined, title: string): HTMLElement {
@@ -780,11 +795,14 @@ async function runSearch(fresh: boolean) {
     const res = await bridge.searchContent(inst.id, type, {
       query: ($("#mod-search") as HTMLInputElement).value.trim(),
       sort: ($("#mod-sort") as HTMLSelectElement).value,
-      offset: fresh ? 0 : mods.hits.length,
+      offset: fresh ? 0 : mods.next.offset,
+      cfOffset: fresh ? 0 : mods.next.cfOffset,
     });
     if (seq !== mods.searchSeq || type !== mods.type) return;
     mods.hits = fresh ? res.hits : [...mods.hits, ...res.hits];
     mods.total = res.total_hits;
+    mods.next = res.next;
+    mods.hasMore = res.hasMore;
   } catch (err) {
     if (seq === mods.searchSeq) mods.error = errText(err);
   } finally {
@@ -863,7 +881,7 @@ function renderMods() {
   if (browse && !blocked) {
     for (const hit of mods.hits) list.append(renderHit(inst, hit));
     const more = $<HTMLButtonElement>("#mod-more");
-    more.classList.toggle("hidden", mods.hits.length >= mods.total || mods.hits.length === 0);
+    more.classList.toggle("hidden", !mods.hasMore || mods.hits.length === 0);
     more.disabled = mods.searching;
     more.textContent = mods.searching ? t("mods.loading") : t("mods.more");
   } else if (!browse) {
@@ -876,7 +894,7 @@ function renderHit(inst: UiInstance, hit: ModHit): HTMLElement {
   const li = el("li", "mod");
   const body = el("div", "mod-body");
   const title = el("div", "mod-title", hit.title);
-  title.append(el("span", "by", t("mods.by", { author: hit.author })));
+  title.append(el("span", "by", t("mods.by", { author: hit.author })), sourceBadge(hit.source));
   body.append(
     title,
     el("div", "mod-desc", hit.description),
@@ -896,7 +914,17 @@ function renderHit(inst: UiInstance, hit: ModHit): HTMLElement {
       if (titles.length > 1) appendLog(inst.id, t("mods.installedWith", { a: titles[0], b: titles.slice(1).join(", ") }));
       await refreshInstalled();
     } catch (err) {
-      mods.error = t("mods.installFail", { name: hit.title, err: errText(err) });
+      const msg = errText(err);
+      const blocked = msg.match(/^CF_BLOCKED (\S+) (.*)$/);
+      if (blocked) {
+        // The author only allows downloads on curseforge.com: offer to open the page instead.
+        mods.busy.delete(hit.project_id);
+        renderMods();
+        const open = await askConfirm({ title: t("cf.blockedTitle", { name: blocked[2] }), text: t("cf.blockedText"), ok: t("cf.open") });
+        if (open) bridge.openCurseForge(blocked[1]);
+      } else {
+        mods.error = t("mods.installFail", { name: hit.title, err: msg });
+      }
     } finally {
       mods.busy.delete(hit.project_id);
       renderMods();
@@ -916,6 +944,7 @@ function renderInstalled(inst: UiInstance, mod: InstalledMod): HTMLElement {
   const title = el("div", "mod-title", name);
   if (mod.meta?.dependency) title.append(el("span", "tag", t("mods.tagDep")));
   if (!mod.meta) title.append(el("span", "tag", t("mods.tagManual")));
+  if (mod.meta?.source === "curseforge") title.append(sourceBadge("curseforge"));
   const sub = el("div", "mod-sub");
   if (mod.meta) sub.append(el("span", "", mod.meta.versionNumber));
   sub.append(el("span", "", mod.filename));

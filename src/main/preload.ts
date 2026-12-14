@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld("api", {
   pickJava: () => ipcRenderer.invoke("app:pickJava"),
   openDataFolder: () => ipcRenderer.invoke("app:openDataFolder"),
   openRepo: () => ipcRenderer.invoke("app:openRepo"),
+  openCurseForge: (url: string) => ipcRenderer.invoke("app:openCurseForge", url),
   checkUpdateNow: () => ipcRenderer.invoke("update:check"),
   listAccounts: () => ipcRenderer.invoke("accounts:list"),
   signIn: () => ipcRenderer.invoke("accounts:signIn"),

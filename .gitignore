@@ -1,3 +1,5 @@
 node_modules/
 dist/
 release/
+# CurseForge API key: private, never commit
+curseforge.key

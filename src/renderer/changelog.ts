@@ -10,6 +10,24 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.7.0",
+    date: "2026-12-15",
+    notes: {
+      en: [
+        "CurseForge in the Catalog: install CurseForge mods, resource packs and shaders next to Modrinth ones",
+        "Each Catalog result shows whether it comes from Modrinth or CurseForge; duplicates are shown once",
+        "CurseForge installs pick the right file for your version and loader, with dependencies and update checks",
+        "If a mod's author only allows downloads on curseforge.com, the launcher offers to open its page",
+      ],
+      ru: [
+        "CurseForge в каталоге: моды, ресурспаки и шейдеры с CurseForge рядом с Modrinth",
+        "У каждого результата видно, откуда он — Modrinth или CurseForge; повторы показываются один раз",
+        "Установка с CurseForge выбирает файл под вашу версию и загрузчик, с зависимостями и проверкой обновлений",
+        "Если автор разрешает скачивание только на curseforge.com, лаунчер предложит открыть страницу",
+      ],
+    },
+  },
+  {
     version: "0.6.0",
     date: "2026-12-14",
     notes: {

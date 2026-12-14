@@ -158,6 +158,10 @@ ipcMain.handle("app:pickJava", async () => {
 });
 ipcMain.handle("app:openDataFolder", () => shell.openPath(paths.root));
 ipcMain.handle("app:openRepo", () => shell.openExternal(REPO_URL));
+// Only CurseForge pages (for mods whose authors block downloads in other launchers).
+ipcMain.handle("app:openCurseForge", (_e, url: string) => {
+  if (typeof url === "string" && url.startsWith("https://www.curseforge.com/")) return shell.openExternal(url);
+});
 ipcMain.handle("update:check", () => (win ? checkNow(win.webContents) : "error"));
 
 ipcMain.handle("app:msSignIn", () => ({

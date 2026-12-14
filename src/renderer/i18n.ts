@@ -248,6 +248,11 @@ const STRINGS: Record<string, Record<string, string>> = {
     "set.discord": "Show what I'm playing on Discord",
     "set.discordSoon": "(coming soon)",
 
+    // CurseForge
+    "cf.blockedTitle": "{name} can't be downloaded here",
+    "cf.blockedText": "Its author only allows downloads on the CurseForge website. Download it there, then put the file in this instance's folder (Open folder).",
+    "cf.open": "Open CurseForge",
+
     // "Already installed" window
     "installed.title": "Already installed",
     "installed.text": "Liquid Launcher {v} is already on this PC. There's nothing to install.",
@@ -479,6 +484,10 @@ const STRINGS: Record<string, Record<string, string>> = {
     "srv.removeText": "Сервер будет удалён из списка.",
     "set.discord": "Показывать, во что я играю, в Discord",
     "set.discordSoon": "(скоро)",
+
+    "cf.blockedTitle": "{name} нельзя скачать здесь",
+    "cf.blockedText": "Автор разрешает скачивание только на сайте CurseForge. Скачайте файл там и положите его в папку этой сборки (Открыть папку).",
+    "cf.open": "Открыть CurseForge",
 
     "installed.title": "Уже установлено",
     "installed.text": "Liquid Launcher {v} уже установлен на этом компьютере. Устанавливать нечего.",

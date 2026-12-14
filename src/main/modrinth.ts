@@ -3,6 +3,9 @@ import path from "path";
 import { Paths } from "./core/paths";
 import { downloadFile, sha1File } from "./core/http";
 import { Instance, LoaderType } from "./core/instances";
+import {
+  bestCfFile, cfIdOf, cfPageUrl, cfSha1, CfSearchHit, CurseForgeBlockedError, getCfMod, isCurseForgeId, searchCurseForge,
+} from "./curseforge";
 
 export const API = "https://api.modrinth.com/v2";
 // Modrinth asks API clients to identify themselves with a descriptive User-Agent.
@@ -62,7 +65,20 @@ export interface SearchParams {
   query: string;
   sort: "relevance" | "downloads" | "updated" | "newest" | "follows";
   offset: number;
+  /** Where CurseForge results continue from (each site pages separately). */
+  cfOffset?: number;
 }
+
+/** A page of the combined Catalog: Modrinth and CurseForge results mixed together. */
+export interface CatalogPage {
+  hits: ((SearchHit & { source: "modrinth" }) | CfSearchHit)[];
+  total_hits: number;
+  next: { offset: number; cfOffset: number };
+  hasMore: boolean;
+  curseforge: boolean; // whether CurseForge answered this time
+}
+
+const normTitle = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
 export function searchQuery(facets: string[][], params: SearchParams) {
   return new URLSearchParams({
@@ -117,6 +133,7 @@ export interface IndexEntry {
   versionNumber: string;
   iconUrl?: string | null;
   dependency?: boolean; // installed automatically as a dependency
+  source?: "curseforge"; // absent = Modrinth
 }
 
 export interface InstalledItem {
@@ -133,8 +150,30 @@ export class ContentManager {
 
   constructor(private paths: Paths) {}
 
-  search(instance: Instance, type: ContentType, params: SearchParams) {
-    return searchContent(instance, type, params);
+  /** Catalog search: both sites at once, interleaved, with CurseForge duplicates of Modrinth projects dropped. */
+  async search(instance: Instance, type: ContentType, params: SearchParams): Promise<CatalogPage> {
+    const cfOffset = params.cfOffset ?? 0;
+    const [mr, cfr] = await Promise.all([
+      searchContent(instance, type, params),
+      searchCurseForge(instance, type, { ...params, offset: cfOffset }),
+    ]);
+    const mrHits = mr.hits.map((h) => ({ ...h, source: "modrinth" as const }));
+    const seen = new Set(mrHits.map((h) => normTitle(h.title)));
+    const cfHits = (cfr?.hits ?? []).filter((h) => !seen.has(normTitle(h.title)));
+    const hits: CatalogPage["hits"] = [];
+    for (let i = 0; i < Math.max(mrHits.length, cfHits.length); i++) {
+      if (mrHits[i]) hits.push(mrHits[i]);
+      if (cfHits[i]) hits.push(cfHits[i]);
+    }
+    const mrMore = params.offset + mr.hits.length < mr.total_hits;
+    const cfMore = !!cfr && cfOffset + cfr.hits.length < cfr.total;
+    return {
+      hits,
+      total_hits: mr.total_hits + (cfr?.total ?? 0),
+      next: { offset: params.offset + mr.hits.length, cfOffset: cfOffset + (cfr?.hits.length ?? 0) },
+      hasMore: mrMore || cfMore,
+      curseforge: !!cfr,
+    };
   }
 
   private dir(id: string, type: ContentType) { return path.join(this.paths.instanceGameDir(id), TYPES[type].dir); }
@@ -218,10 +257,11 @@ export class ContentManager {
     const index = this.readIndex(instance.id, type);
     const present = new Set(this.installedProjects(instance, type));
 
-    const installOne = async (pid: string, versionId: string | null, asDependency: boolean) => {
+    const installOne = async (pid: string, versionId: string | null, asDependency: boolean): Promise<void> => {
       if (seen.has(pid)) return;
       seen.add(pid);
       if (asDependency && present.has(pid)) return; // keep whatever version the user already has
+      if (isCurseForgeId(pid)) return installCf(pid, asDependency);
 
       const version = versionId
         ? await mrGet<MrVersion>(`${API}/version/${encodeURIComponent(versionId)}`)
@@ -270,6 +310,47 @@ export class ContentManager {
       }
     };
 
+    /** CurseForge: newest fitting file, its required dependencies from CurseForge too. */
+    const installCf = async (pid: string, asDependency: boolean) => {
+      const modId = cfIdOf(pid);
+      const [mod, file] = await Promise.all([getCfMod(modId), bestCfFile(instance, type, modId)]);
+      if (!file) {
+        const msg = `No file of ${mod.name} for ${instance.loader} ${instance.mcVersion}`;
+        if (asDependency) { log(`Skipped dependency: ${msg}`); return; }
+        throw new Error(msg);
+      }
+      if (!file.downloadUrl) {
+        if (asDependency) { log(`Skipped dependency ${mod.name}: its author only allows downloads on curseforge.com`); return; }
+        throw new CurseForgeBlockedError(mod.name, cfPageUrl(type, mod, file.id));
+      }
+      const filename = this.safeName(type, file.fileName);
+      for (const [oldFile, entry] of Object.entries(index)) {
+        if (entry.projectId === pid && oldFile !== filename) {
+          this.remove(instance, type, oldFile);
+          delete index[oldFile];
+        }
+      }
+      log(`Downloading ${mod.name} ${file.displayName} (CurseForge)`);
+      const dest = path.join(this.dir(instance.id, type), filename);
+      fs.rmSync(`${dest}.disabled`, { force: true });
+      await downloadFile({ url: file.downloadUrl, dest, sha1: cfSha1(file), size: file.fileLength });
+      index[filename] = {
+        projectId: pid,
+        versionId: String(file.id),
+        title: mod.name,
+        versionNumber: file.displayName,
+        iconUrl: mod.logo?.thumbnailUrl ?? null,
+        dependency: asDependency || undefined,
+        source: "curseforge",
+      };
+      this.writeIndex(instance.id, type, index);
+      installed.push(mod.name);
+      if (type !== "mod") return;
+      for (const dep of file.dependencies) {
+        if (dep.relationType === 3) await installOne(`cf:${dep.modId}`, null, true);
+      }
+    };
+
     await installOne(projectId, null, false);
     return installed;
   }
@@ -281,6 +362,11 @@ export class ContentManager {
     await Promise.all(
       Object.entries(index).map(async ([file, entry]) => {
         try {
+          if (isCurseForgeId(entry.projectId)) {
+            const best = await bestCfFile(instance, type, cfIdOf(entry.projectId));
+            if (best && String(best.id) !== entry.versionId) updates[file] = best.displayName;
+            return;
+          }
           const best = await this.bestVersion(instance, type, entry.projectId);
           if (best && best.id !== entry.versionId) updates[file] = best.version_number;
         } catch {
