@@ -36,6 +36,8 @@ export interface Settings {
   activeAccount: string;
   /** Client ID of the user's own Azure app registration, approved for the Minecraft API. */
   msClientId: string;
+  /** "system" follows Windows; otherwise a language code such as "en" or "ru". */
+  language: string;
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -47,6 +49,7 @@ const DEFAULT_SETTINGS: Settings = {
   closeOnLaunch: false,
   activeAccount: "offline",
   msClientId: "",
+  language: "system",
 };
 
 export class Store {

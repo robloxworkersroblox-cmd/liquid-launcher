@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from "electron";
 import os from "os";
 import path from "path";
 import fs from "fs";
@@ -10,7 +10,7 @@ import { launchInstance, offlineAccount } from "./core/launch";
 import { listLoaderVersions } from "./loaders";
 import { ModManager, SearchParams } from "./modrinth";
 import { AccountStore } from "./auth";
-import { checkForUpdates, initUpdates } from "./updates";
+import { checkForUpdates, checkNow, initUpdates } from "./updates";
 import { MS_CLIENT_ID } from "./config";
 
 const paths = new Paths(path.join(app.getPath("appData"), ".blocklauncher")); // folder name kept so existing instances and worlds stay
@@ -103,6 +103,26 @@ function msClientId(): string {
   return app.isPackaged ? "" : store.getSettings().msClientId.trim();
 }
 
+const REPO_URL = "https://github.com/robloxworkersroblox-cmd/liquid-launcher";
+
+ipcMain.handle("app:info", () => ({
+  version: app.getVersion(),
+  totalMemMb: Math.floor(os.totalmem() / 1024 / 1024),
+  systemLocale: app.getLocale(),
+}));
+ipcMain.handle("app:pickJava", async () => {
+  const opts: Electron.OpenDialogOptions = {
+    title: "Java",
+    properties: ["openFile"],
+    filters: process.platform === "win32" ? [{ name: "Java", extensions: ["exe"] }] : [],
+  };
+  const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+  return res.canceled ? null : res.filePaths[0];
+});
+ipcMain.handle("app:openDataFolder", () => shell.openPath(paths.root));
+ipcMain.handle("app:openRepo", () => shell.openExternal(REPO_URL));
+ipcMain.handle("update:check", () => (win ? checkNow(win.webContents) : "error"));
+
 ipcMain.handle("app:msSignIn", () => ({
   available: !!msClientId(),
   builtIn: !!MS_CLIENT_ID,
@@ -110,7 +130,14 @@ ipcMain.handle("app:msSignIn", () => ({
 }));
 ipcMain.handle("accounts:list", () => accounts.list());
 ipcMain.handle("accounts:signIn", async () => {
-  const account = await accounts.signIn(win, msClientId());
+  let account;
+  try {
+    account = await accounts.signIn(win, msClientId());
+  } finally {
+    // The sign-in window was modal; hand keyboard focus back to the launcher page.
+    win?.focus();
+    win?.webContents.focus();
+  }
   store.saveSettings({ activeAccount: account.uuid });
   return account;
 });
@@ -193,7 +220,12 @@ function showAlreadyInstalled() {
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   prompt.loadFile(path.join(__dirname, "..", "renderer", "installed.html"), {
-    query: { version: app.getVersion(), ...(acrylic ? { acrylic: "1" } : {}) },
+    query: {
+      version: app.getVersion(),
+      lang: store.getSettings().language,
+      locale: app.getLocale(),
+      ...(acrylic ? { acrylic: "1" } : {}),
+    },
   });
   prompt.on("closed", () => (prompt = null));
 }

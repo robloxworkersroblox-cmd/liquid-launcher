@@ -73,6 +73,20 @@ export function initUpdates() {
   });
 }
 
+export type ManualCheck = "available" | "none" | "error" | "dev";
+
+/** "Check for updates" in Settings: same check, but tells the caller what it found. */
+export async function checkNow(contents: WebContents): Promise<ManualCheck> {
+  target = contents;
+  if (!app.isPackaged && !process.env.LIQUID_UPDATE_URL) return "dev";
+  try {
+    const result = await autoUpdater.checkForUpdates();
+    return result?.isUpdateAvailable ? "available" : "none"; // "available" also opens the popup
+  } catch {
+    return "error";
+  }
+}
+
 /** Checks once for a newer version and reports it to this window. */
 export function checkForUpdates(contents: WebContents) {
   target = contents;

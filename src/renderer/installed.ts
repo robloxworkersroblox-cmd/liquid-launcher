@@ -5,7 +5,8 @@
   const params = new URLSearchParams(location.search);
   if (params.has("acrylic")) document.documentElement.classList.add("acrylic");
   const version = params.get("version");
-  (document.getElementById("prompt-version") as HTMLElement).textContent = version ? `v${version}` : "";
+  setLanguage(resolveLanguage(params.get("lang") ?? "system", params.get("locale") ?? undefined));
+  (document.getElementById("prompt-text") as HTMLElement).textContent = t("installed.text", { v: version ? `v${version}` : "" });
 
   const run = document.getElementById("prompt-run") as HTMLButtonElement;
   const close = document.getElementById("prompt-close") as HTMLButtonElement;
@@ -33,5 +34,21 @@
     btn.classList.add("tap");
   });
   document.addEventListener("animationend", (e) => (e.target as Element).classList?.remove("tap"));
+  let holdBtn: HTMLElement | null = null;
+  let holdTimer: number | undefined;
+  const holdEnd = () => {
+    clearTimeout(holdTimer);
+    holdBtn?.classList.remove("held");
+    holdBtn = null;
+  };
+  document.addEventListener("pointerdown", (e) => {
+    const btn = (e.target as Element | null)?.closest?.(".btn") as HTMLElement | null;
+    if (!btn) return;
+    holdEnd();
+    holdBtn = btn;
+    holdTimer = window.setTimeout(() => btn.classList.add("held"), 180);
+  });
+  document.addEventListener("pointerup", holdEnd);
+  document.addEventListener("pointercancel", holdEnd);
   run.focus();
 })();

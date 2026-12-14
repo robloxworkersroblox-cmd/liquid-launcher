@@ -12,29 +12,29 @@
       <img class="logo" src="logo.svg" alt="" />
       <span>Liquid Launcher</span>
     </div>
-    <div class="sidebar-label">Instances</div>
+    <div class="sidebar-label" data-i18n="side.instances">Instances</div>
     <ul id="instance-list" class="instance-list"></ul>
     <div class="profile">
       <div id="avatar" class="avatar" aria-hidden="true">P</div>
       <div class="profile-body">
         <div class="profile-top">
           <label for="nickname" id="profile-label">Nickname</label>
-          <button id="account-switch" class="acct-pill" title="Switch account">Offline ▾</button>
+          <button id="account-switch" class="acct-pill" data-i18n-title="profile.switch">Offline ▾</button>
         </div>
-        <input id="nickname" maxlength="16" spellcheck="false" autocomplete="off" placeholder="Your nickname" />
+        <input id="nickname" maxlength="16" spellcheck="false" autocomplete="off" data-i18n-placeholder="profile.placeholder" />
         <div id="ms-name" class="ms-name hidden"></div>
         <div id="nickname-hint" class="profile-hint"></div>
       </div>
     </div>
-    <button id="new-instance" class="btn btn-ghost wide">+ New instance</button>
-    <button id="open-settings" class="btn btn-ghost wide">Settings</button>
+    <button id="new-instance" class="btn btn-ghost wide" data-i18n="side.newInstance">+ New instance</button>
+    <button id="open-settings" class="btn btn-ghost wide" data-i18n="side.settings">Settings</button>
   </aside>
 
   <main class="content">
     <section id="empty-state" class="empty hidden">
-      <h1>No instances yet</h1>
-      <p>Create an instance to pick a Minecraft version and, if you want mods, a loader.</p>
-      <button id="empty-create" class="btn btn-primary">Create instance</button>
+      <h1 data-i18n="empty.title">No instances yet</h1>
+      <p data-i18n="empty.text">Create an instance to pick a Minecraft version and, if you want mods, a loader.</p>
+      <button id="empty-create" class="btn btn-primary" data-i18n="empty.create">Create instance</button>
     </section>
 
     <section id="detail" class="detail hidden">
@@ -44,9 +44,9 @@
           <div id="d-meta" class="meta"></div>
         </div>
         <div class="actions">
-          <button id="d-folder" class="btn btn-ghost">Open folder</button>
-          <button id="d-edit" class="btn btn-ghost">Edit</button>
-          <button id="d-delete" class="btn btn-ghost danger">Delete</button>
+          <button id="d-folder" class="btn btn-ghost" data-i18n="detail.folder">Open folder</button>
+          <button id="d-edit" class="btn btn-ghost" data-i18n="detail.edit">Edit</button>
+          <button id="d-delete" class="btn btn-ghost danger" data-i18n="detail.delete">Delete</button>
         </div>
       </header>
 
@@ -59,14 +59,14 @@
       </div>
 
       <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="log" role="tab">Game log</button>
-        <button class="tab" data-tab="mods" role="tab">Mods <span id="mods-count" class="count"></span></button>
+        <button class="tab active" data-tab="log" role="tab"><span data-i18n="tabs.log">Game log</span></button>
+        <button class="tab" data-tab="mods" role="tab"><span data-i18n="tabs.mods">Mods</span> <span id="mods-count" class="count"></span></button>
       </nav>
 
       <div id="tab-log" class="tab-panel">
         <div class="log-header">
           <span></span>
-          <button id="d-clear" class="btn btn-small">Clear</button>
+          <button id="d-clear" class="btn btn-small" data-i18n="log.clear">Clear</button>
         </div>
         <pre id="d-log" class="log"></pre>
       </div>
@@ -74,23 +74,23 @@
       <div id="tab-mods" class="tab-panel hidden">
         <div class="mods-toolbar">
           <div class="pill-group">
-            <button class="pill active" data-modview="installed">Installed</button>
-            <button class="pill" data-modview="browse">Browse Modrinth</button>
+            <button class="pill active" data-modview="installed" data-i18n="mods.installed">Installed</button>
+            <button class="pill" data-modview="browse" data-i18n="mods.browse">Browse Modrinth</button>
           </div>
-          <input id="mod-search" type="search" placeholder="Search Modrinth…" class="grow" />
-          <select id="mod-sort" title="Sort">
-            <option value="relevance">Relevance</option>
-            <option value="downloads">Downloads</option>
-            <option value="follows">Follows</option>
-            <option value="updated">Recently updated</option>
-            <option value="newest">Newest</option>
+          <input id="mod-search" type="search" class="grow" data-i18n-placeholder="mods.search" />
+          <select id="mod-sort" data-i18n-title="mods.sort">
+            <option value="relevance" data-i18n="sort.relevance">Relevance</option>
+            <option value="downloads" data-i18n="sort.downloads">Downloads</option>
+            <option value="follows" data-i18n="sort.follows">Follows</option>
+            <option value="updated" data-i18n="sort.updated">Recently updated</option>
+            <option value="newest" data-i18n="sort.newest">Newest</option>
           </select>
-          <button id="mod-updates" class="btn btn-ghost">Check for updates</button>
-          <button id="mod-folder" class="btn btn-ghost">Mods folder</button>
+          <button id="mod-updates" class="btn btn-ghost" data-i18n="mods.checkUpdates">Check for updates</button>
+          <button id="mod-folder" class="btn btn-ghost" data-i18n="mods.folder">Mods folder</button>
         </div>
         <p id="mods-note" class="note"></p>
         <ul id="mod-list" class="mod-list"></ul>
-        <button id="mod-more" class="btn btn-ghost hidden">Load more</button>
+        <button id="mod-more" class="btn btn-ghost hidden" data-i18n="mods.more">Load more</button>
       </div>
     </section>
   </main>
@@ -99,66 +99,138 @@
   <dialog id="instance-dialog">
     <form id="instance-form" method="dialog">
       <h2 id="instance-title">New instance</h2>
-      <label>Name <input name="name" required maxlength="48" /></label>
+      <label><span data-i18n="inst.name">Name</span> <input name="name" required maxlength="48" autocomplete="off" /></label>
       <div class="row">
-        <label class="grow">Minecraft version <select name="mcVersion" required></select></label>
-        <label class="check"><input type="checkbox" name="snapshots" /> Snapshots</label>
+        <label class="grow"><span data-i18n="inst.version">Minecraft version</span> <select name="mcVersion" required></select></label>
+        <label class="check"><input type="checkbox" name="snapshots" /> <span data-i18n="inst.snapshots">Snapshots</span></label>
       </div>
       <fieldset class="segmented" id="loader-pick">
-        <legend>Mod loader</legend>
-        <label><input type="radio" name="loader" value="vanilla" checked /><span>Vanilla</span></label>
+        <legend data-i18n="inst.loader">Mod loader</legend>
+        <label><input type="radio" name="loader" value="vanilla" checked /><span data-i18n="loader.vanilla">Vanilla</span></label>
         <label><input type="radio" name="loader" value="fabric" /><span>Fabric</span></label>
         <label><input type="radio" name="loader" value="quilt" /><span>Quilt</span></label>
         <label><input type="radio" name="loader" value="forge" /><span>Forge</span></label>
         <label><input type="radio" name="loader" value="neoforge" /><span>NeoForge</span></label>
       </fieldset>
-      <label id="loader-version-label">Loader version <select name="loaderVersion"></select></label>
+      <label id="loader-version-label"><span data-i18n="inst.loaderVersion">Loader version</span> <select name="loaderVersion"></select></label>
       <details>
-        <summary>Advanced</summary>
-        <label>Memory (MB, blank = default) <input name="memoryMb" type="number" min="512" step="256" /></label>
-        <label>Java executable (blank = automatic) <input name="javaPath" placeholder="C:\Program Files\Java\...\bin\javaw.exe" /></label>
-        <label>Extra JVM arguments <input name="jvmArgs" /></label>
+        <summary data-i18n="inst.advanced">Advanced</summary>
+        <label><span data-i18n="inst.memory">Memory (MB, blank = default)</span> <input name="memoryMb" type="number" min="512" step="256" /></label>
+        <label><span data-i18n="inst.java">Java executable (blank = automatic)</span> <input name="javaPath" placeholder="C:\Program Files\Java\...\bin\javaw.exe" /></label>
+        <label><span data-i18n="inst.jvm">Extra JVM arguments</span> <input name="jvmArgs" /></label>
         <div class="row">
-          <label class="grow">Window width <input name="width" type="number" min="320" /></label>
-          <label class="grow">Window height <input name="height" type="number" min="240" /></label>
+          <label class="grow"><span data-i18n="inst.width">Window width</span> <input name="width" type="number" min="320" /></label>
+          <label class="grow"><span data-i18n="inst.height">Window height</span> <input name="height" type="number" min="240" /></label>
         </div>
       </details>
       <p id="instance-error" class="error"></p>
       <div class="dialog-actions">
-        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="button" class="btn btn-ghost" data-close data-i18n="common.cancel">Cancel</button>
         <button type="submit" class="btn btn-primary" id="instance-submit">Create</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Settings -->
-  <dialog id="settings-dialog">
-    <form id="settings-form" method="dialog">
-      <h2>Settings</h2>
-      <label>Offline username <input name="username" required pattern="[A-Za-z0-9_]{3,16}" title="3–16 letters, digits or _" /></label>
-      <p class="hint">Offline mode is for single-player testing only. Online play needs a Microsoft account that owns Minecraft.</p>
-      <label>Default memory (MB) <input name="memoryMb" type="number" min="512" step="256" required /></label>
-      <label>Java executable for all instances (blank = Mojang's bundled Java) <input name="javaPath" /></label>
-      <label>Extra JVM arguments <input name="jvmArgs" /></label>
-      <label class="check"><input type="checkbox" name="showSnapshots" /> Show snapshots by default</label>
-      <label class="check"><input type="checkbox" name="closeOnLaunch" /> Minimize launcher while playing</label>
-      <div class="dialog-actions">
-        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
-        <button type="submit" class="btn btn-primary">Save</button>
+  <!-- Settings: iOS-style grouped sections; every change applies immediately -->
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <div class="settings-body">
+      <h2 id="settings-title" data-i18n="set.title">Settings</h2>
+
+      <div class="set-section">
+        <div class="set-heading" data-i18n="set.general">General</div>
+        <div class="set-group">
+          <div class="set-row">
+            <span class="set-label" data-i18n="set.language">Language</span>
+            <div id="lang-pick" class="pill-group set-lang" role="radiogroup"></div>
+          </div>
+          <div class="set-row">
+            <span class="set-label" data-i18n="set.snapshots">Show snapshots in version lists</span>
+            <label class="switch"><input type="checkbox" id="set-snapshots" /><span></span></label>
+          </div>
+          <div class="set-row">
+            <span class="set-label" data-i18n="set.minimize">Minimize launcher while playing</span>
+            <label class="switch"><input type="checkbox" id="set-minimize" /><span></span></label>
+          </div>
+        </div>
       </div>
-    </form>
+
+      <div class="set-section">
+        <div class="set-heading" data-i18n="set.game">Game</div>
+        <div class="set-group">
+          <div class="set-row set-row-col">
+            <div class="set-row-top">
+              <span class="set-label" data-i18n="set.memory">Memory</span>
+              <span id="set-memory-value" class="set-value"></span>
+            </div>
+            <input type="range" id="set-memory" min="1024" step="512" />
+            <span id="set-memory-hint" class="set-hint"></span>
+          </div>
+          <div class="set-row">
+            <span class="set-label" data-i18n="set.java">Java</span>
+            <div class="set-java">
+              <span id="set-java-path" class="set-value set-path"></span>
+              <button type="button" id="set-java-reset" class="btn btn-small btn-ghost" data-i18n="set.reset">Reset</button>
+              <button type="button" id="set-java-browse" class="btn btn-small" data-i18n="set.browse">Browse…</button>
+            </div>
+          </div>
+          <div class="set-row set-row-col">
+            <span class="set-label" data-i18n="set.jvm">Extra JVM arguments</span>
+            <input id="set-jvm" spellcheck="false" autocomplete="off" data-i18n-placeholder="set.jvmPlaceholder" />
+          </div>
+        </div>
+      </div>
+
+      <div class="set-section">
+        <div class="set-heading" data-i18n="set.account">Account</div>
+        <div class="set-group">
+          <div class="set-row">
+            <span class="set-label" data-i18n="set.accounts">Accounts</span>
+            <div class="set-java">
+              <span id="set-account-name" class="set-value"></span>
+              <button type="button" id="set-accounts" class="btn btn-small" data-i18n="set.manage">Manage…</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="set-section">
+        <div class="set-heading" data-i18n="set.launcher">Launcher</div>
+        <div class="set-group">
+          <div class="set-row">
+            <span class="set-label" data-i18n="set.version">Version</span>
+            <div class="set-java">
+              <span id="set-update-status" class="set-value"></span>
+              <span id="set-version" class="set-value"></span>
+              <button type="button" id="set-check-updates" class="btn btn-small" data-i18n="set.checkUpdates">Check for updates</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <span class="set-label" data-i18n="set.dataFolder">Launcher folder</span>
+            <button type="button" id="set-open-folder" class="btn btn-small" data-i18n="set.open">Open</button>
+          </div>
+          <div class="set-row">
+            <span class="set-label" data-i18n="set.source">Source code</span>
+            <button type="button" id="set-github" class="btn btn-small" data-i18n="set.github">GitHub</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-primary" data-close data-i18n="common.done">Done</button>
+      </div>
+    </div>
   </dialog>
 
   <!-- Accounts -->
   <dialog id="accounts-dialog">
     <form method="dialog">
-      <h2>Accounts</h2>
+      <h2 data-i18n="acc.title">Accounts</h2>
       <ul id="account-list" class="account-list"></ul>
       <button type="button" id="ms-signin" class="btn btn-ms">
         <span class="ms-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        Sign in with Microsoft
+        <span data-i18n="acc.signIn">Sign in with Microsoft</span>
       </button>
-      <p id="ms-unavailable" class="ms-note hidden">Microsoft sign-in isn't available in this version yet. Play offline for now; once it's ready, an update will turn it on.</p>
+      <p id="ms-unavailable" class="ms-note hidden" data-i18n="acc.unavailable"></p>
       <p id="accounts-error" class="error"></p>
       <details id="ms-setup" class="hidden">
         <summary>Microsoft sign-in setup (developer)</summary>
@@ -179,27 +251,40 @@
         </label>
       </details>
       <div class="dialog-actions">
-        <button type="button" class="btn btn-primary" data-close>Done</button>
+        <button type="button" class="btn btn-primary" data-close data-i18n="common.done">Done</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Confirm (replaces native confirm(): those leave text fields unable to take typing in Electron) -->
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <div class="confirm-body">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <div class="confirm-actions">
+        <button type="button" id="confirm-cancel" class="btn btn-ghost" data-i18n="common.cancel">Cancel</button>
+        <button type="button" id="confirm-ok" class="btn btn-primary"></button>
+      </div>
+    </div>
   </dialog>
 
   <!-- Launcher update -->
   <dialog id="update-dialog" aria-labelledby="update-title">
     <div class="update-body">
       <img class="update-icon" src="logo.svg" alt="" />
-      <h2 id="update-title">New version available</h2>
+      <h2 id="update-title" data-i18n="upd.title">New version available</h2>
       <p id="update-text" class="update-text"></p>
       <div id="update-notes" class="update-notes hidden"></div>
       <div id="update-progress" class="progress hidden"><div id="update-bar" class="bar"></div></div>
       <p id="update-status" class="update-status"></p>
       <div class="update-actions">
-        <button type="button" id="update-later" class="btn btn-ghost">Not now</button>
-        <button type="button" id="update-install" class="btn btn-primary" autofocus>Install now</button>
+        <button type="button" id="update-later" class="btn btn-ghost" data-i18n="upd.later">Not now</button>
+        <button type="button" id="update-install" class="btn btn-primary" autofocus data-i18n="upd.install">Install now</button>
       </div>
     </div>
   </dialog>
 
+  <script src="i18n.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

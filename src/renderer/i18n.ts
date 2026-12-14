@@ -1,0 +1,408 @@
+// Interface text in every language the launcher supports. Plain browser script, loaded
+// before renderer.js / installed.js. Add a language by adding a block to STRINGS and an
+// entry to LANGUAGES; any key missing from it falls back to English.
+
+const LANGUAGES: { code: string; name: string }[] = [
+  { code: "en", name: "English" },
+  { code: "ru", name: "Русский" },
+];
+
+const STRINGS: Record<string, Record<string, string>> = {
+  en: {
+    // sidebar
+    "side.instances": "Instances",
+    "side.newInstance": "+ New instance",
+    "side.settings": "Settings",
+    "profile.nickname": "Nickname",
+    "profile.signedIn": "Signed in",
+    "profile.placeholder": "Your nickname",
+    "profile.switch": "Switch account",
+    "profile.offline": "Offline ▾",
+    "profile.microsoft": "Microsoft ▾",
+    "nick.saved": "Saved",
+    "nick.rule": "3–16 letters, numbers or _",
+
+    // empty state + instance header
+    "empty.title": "No instances yet",
+    "empty.text": "Create an instance to pick a Minecraft version and, if you want mods, a loader.",
+    "empty.create": "Create instance",
+    "detail.folder": "Open folder",
+    "detail.edit": "Edit",
+    "detail.delete": "Delete",
+    "meta.minecraft": "Minecraft {v}",
+    "meta.latest": "(latest)",
+    "meta.lastPlayed": "Last played {date}",
+    "meta.never": "Never played",
+
+    // play
+    "play.play": "Play",
+    "play.stop": "Stop",
+    "play.preparing": "Preparing…",
+    "stage.ready": "Ready",
+    "stage.running": "Running",
+    "stage.failed": "Launch failed",
+    "launch.failed": "Launch failed: {msg}",
+    "stage.Resolving version": "Preparing version",
+    "stage.Installing Java": "Installing Java",
+    "stage.Downloading game": "Downloading game",
+    "stage.Downloading libraries": "Downloading libraries",
+    "stage.Extracting natives": "Unpacking native libraries",
+    "stage.Downloading assets": "Downloading assets",
+    "stage.Starting game": "Starting game",
+    "stage.Downloading mod loader installer": "Downloading mod loader installer",
+    "stage.Running mod loader installer": "Installing mod loader",
+
+    // tabs + log
+    "tabs.log": "Game log",
+    "tabs.mods": "Mods",
+    "log.clear": "Clear",
+
+    // mods
+    "mods.installed": "Installed",
+    "mods.browse": "Browse Modrinth",
+    "mods.search": "Search Modrinth…",
+    "mods.sort": "Sort",
+    "sort.relevance": "Relevance",
+    "sort.downloads": "Downloads",
+    "sort.follows": "Follows",
+    "sort.updated": "Recently updated",
+    "sort.newest": "Newest",
+    "mods.checkUpdates": "Check for updates",
+    "mods.checking": "Checking…",
+    "mods.folder": "Mods folder",
+    "mods.more": "Load more",
+    "mods.loading": "Loading…",
+    "mods.vanillaNote": "This is a vanilla instance. Edit it and pick Fabric, Quilt, Forge or NeoForge to use mods.",
+    "mods.searching": "Searching…",
+    "mods.count": "{n} mods for {loader} {mc}",
+    "mods.none": "No mods installed yet. Use Browse Modrinth to add some.",
+    "mods.by": "by {author}",
+    "mods.stats": "{n} downloads · updated {date}",
+    "mods.install": "Install",
+    "mods.installing": "Installing…",
+    "mods.isInstalled": "Installed",
+    "mods.installedWith": "[mods] Installed {a} with {b}",
+    "mods.installFail": "Couldn't install {name}: {err}",
+    "mods.tagDep": "dependency",
+    "mods.tagManual": "manual",
+    "mods.updating": "Updating…",
+    "mods.updateTo": "Update to {v}",
+    "mods.disable": "Disable",
+    "mods.enable": "Enable",
+    "mods.enabledAria": "{name} enabled",
+    "mods.remove": "Remove",
+    "mods.updatesFound": "Updates available: {n}.",
+    "mods.upToDate": "All mods from Modrinth are up to date.",
+
+    // instance dialog
+    "inst.new": "New instance",
+    "inst.edit": "Edit {name}",
+    "inst.name": "Name",
+    "inst.version": "Minecraft version",
+    "inst.snapshots": "Snapshots",
+    "inst.snapshot": "{v} (snapshot)",
+    "inst.loader": "Mod loader",
+    "loader.vanilla": "Vanilla",
+    "inst.loaderVersion": "Loader version",
+    "inst.advanced": "Advanced",
+    "inst.memory": "Memory (MB, blank = default)",
+    "inst.java": "Java executable (blank = automatic)",
+    "inst.jvm": "Extra JVM arguments",
+    "inst.width": "Window width",
+    "inst.height": "Window height",
+    "inst.loadingOpt": "Loading…",
+    "inst.versionsFail": "Could not load versions (offline?)",
+    "inst.noneAvailable": "None available",
+    "inst.noRelease": "{loader} has no release for Minecraft {mc}.",
+    "inst.latestStable": "Latest stable (recommended)",
+    "inst.unstable": "{v} (unstable)",
+    "inst.loaderFail": "Could not load versions",
+    "inst.pickVersion": "Pick a Minecraft version.",
+
+    // common
+    "common.cancel": "Cancel",
+    "common.create": "Create",
+    "common.save": "Save",
+    "common.done": "Done",
+
+    // confirm
+    "confirm.deleteTitle": "Delete “{name}”?",
+    "confirm.deleteText": "Its worlds, mods and settings will be removed permanently.",
+    "confirm.delete": "Delete",
+    "confirm.removeModTitle": "Remove {name}?",
+    "confirm.removeModText": "It will be removed from this instance.",
+    "confirm.remove": "Remove",
+    "confirm.signOutTitle": "Sign out {name}?",
+    "confirm.signOutText": "The account will be removed from this launcher.",
+    "confirm.signOut": "Sign out",
+
+    // accounts
+    "acc.title": "Accounts",
+    "acc.msSub": "Microsoft account · online play",
+    "acc.offlineSub": "Offline · single-player only",
+    "acc.signIn": "Sign in with Microsoft",
+    "acc.unavailable": "Microsoft sign-in isn't available in this version yet. Play offline for now; once it's ready, an update will turn it on.",
+    "acc.unavailableTitle": "Microsoft sign-in isn't available yet",
+    "acc.remove": "Remove",
+
+    // update popup
+    "upd.title": "New version available",
+    "upd.text": "Liquid Launcher v{v} is ready to install. You have v{cur}.",
+    "upd.later": "Not now",
+    "upd.install": "Install now",
+    "upd.retry": "Try again",
+    "upd.starting": "Starting download…",
+    "upd.downloading": "Downloading… {p}%",
+    "upd.installing": "Installing and restarting…",
+    "upd.failed": "Update failed: {msg}",
+
+    // settings
+    "set.title": "Settings",
+    "set.general": "General",
+    "set.language": "Language",
+    "set.langSystem": "System",
+    "set.snapshots": "Show snapshots in version lists",
+    "set.minimize": "Minimize launcher while playing",
+    "set.game": "Game",
+    "set.memory": "Memory",
+    "set.memoryHint": "Default for every instance. Your PC has {total}.",
+    "set.java": "Java",
+    "set.javaAuto": "Automatic (Mojang's Java)",
+    "set.browse": "Browse…",
+    "set.reset": "Reset",
+    "set.jvm": "Extra JVM arguments",
+    "set.jvmPlaceholder": "Optional, e.g. -XX:+UseG1GC",
+    "set.account": "Account",
+    "set.accounts": "Accounts",
+    "set.manage": "Manage…",
+    "set.launcher": "Launcher",
+    "set.version": "Version",
+    "set.checkUpdates": "Check for updates",
+    "set.checking": "Checking…",
+    "set.upToDate": "You're up to date",
+    "set.updateFound": "Update found",
+    "set.checkFailed": "Couldn't check (offline?)",
+    "set.devBuild": "Not available when running from source",
+    "set.dataFolder": "Launcher folder",
+    "set.open": "Open",
+    "set.source": "Source code",
+    "set.github": "GitHub",
+    "unit.gb": "{n} GB",
+
+    // "Already installed" window
+    "installed.title": "Already installed",
+    "installed.text": "Liquid Launcher {v} is already on this PC. There's nothing to install.",
+    "installed.close": "Close",
+    "installed.run": "Run",
+  },
+
+  ru: {
+    "side.instances": "Сборки",
+    "side.newInstance": "+ Новая сборка",
+    "side.settings": "Настройки",
+    "profile.nickname": "Никнейм",
+    "profile.signedIn": "Вход выполнен",
+    "profile.placeholder": "Ваш никнейм",
+    "profile.switch": "Сменить аккаунт",
+    "profile.offline": "Офлайн ▾",
+    "profile.microsoft": "Microsoft ▾",
+    "nick.saved": "Сохранено",
+    "nick.rule": "3–16 латинских букв, цифр или _",
+
+    "empty.title": "Сборок пока нет",
+    "empty.text": "Создайте сборку, чтобы выбрать версию Minecraft и, если нужны моды, загрузчик.",
+    "empty.create": "Создать сборку",
+    "detail.folder": "Открыть папку",
+    "detail.edit": "Изменить",
+    "detail.delete": "Удалить",
+    "meta.minecraft": "Minecraft {v}",
+    "meta.latest": "(последняя)",
+    "meta.lastPlayed": "Последний запуск: {date}",
+    "meta.never": "Ещё не запускалась",
+
+    "play.play": "Играть",
+    "play.stop": "Стоп",
+    "play.preparing": "Подготовка…",
+    "stage.ready": "Готово",
+    "stage.running": "Игра запущена",
+    "stage.failed": "Ошибка запуска",
+    "launch.failed": "Ошибка запуска: {msg}",
+    "stage.Resolving version": "Подготовка версии",
+    "stage.Installing Java": "Установка Java",
+    "stage.Downloading game": "Загрузка игры",
+    "stage.Downloading libraries": "Загрузка библиотек",
+    "stage.Extracting natives": "Распаковка нативных библиотек",
+    "stage.Downloading assets": "Загрузка ресурсов",
+    "stage.Starting game": "Запуск игры",
+    "stage.Downloading mod loader installer": "Загрузка установщика загрузчика",
+    "stage.Running mod loader installer": "Установка загрузчика модов",
+
+    "tabs.log": "Журнал игры",
+    "tabs.mods": "Моды",
+    "log.clear": "Очистить",
+
+    "mods.installed": "Установленные",
+    "mods.browse": "Каталог Modrinth",
+    "mods.search": "Поиск на Modrinth…",
+    "mods.sort": "Сортировка",
+    "sort.relevance": "По релевантности",
+    "sort.downloads": "По загрузкам",
+    "sort.follows": "По подписчикам",
+    "sort.updated": "Недавно обновлённые",
+    "sort.newest": "Новые",
+    "mods.checkUpdates": "Проверить обновления",
+    "mods.checking": "Проверка…",
+    "mods.folder": "Папка модов",
+    "mods.more": "Показать ещё",
+    "mods.loading": "Загрузка…",
+    "mods.vanillaNote": "Это ванильная сборка. Измените её и выберите Fabric, Quilt, Forge или NeoForge, чтобы ставить моды.",
+    "mods.searching": "Поиск…",
+    "mods.count": "Модов для {loader} {mc}: {n}",
+    "mods.none": "Модов пока нет. Добавьте их в каталоге Modrinth.",
+    "mods.by": "от {author}",
+    "mods.stats": "Загрузок: {n} · обновлён {date}",
+    "mods.install": "Установить",
+    "mods.installing": "Установка…",
+    "mods.isInstalled": "Установлен",
+    "mods.installedWith": "[моды] Установлен {a} вместе с {b}",
+    "mods.installFail": "Не удалось установить {name}: {err}",
+    "mods.tagDep": "зависимость",
+    "mods.tagManual": "вручную",
+    "mods.updating": "Обновление…",
+    "mods.updateTo": "Обновить до {v}",
+    "mods.disable": "Выключить",
+    "mods.enable": "Включить",
+    "mods.enabledAria": "{name} включён",
+    "mods.remove": "Удалить",
+    "mods.updatesFound": "Доступно обновлений: {n}.",
+    "mods.upToDate": "Все моды с Modrinth актуальны.",
+
+    "inst.new": "Новая сборка",
+    "inst.edit": "Изменить «{name}»",
+    "inst.name": "Название",
+    "inst.version": "Версия Minecraft",
+    "inst.snapshots": "Снапшоты",
+    "inst.snapshot": "{v} (снапшот)",
+    "inst.loader": "Загрузчик модов",
+    "loader.vanilla": "Ванилла",
+    "inst.loaderVersion": "Версия загрузчика",
+    "inst.advanced": "Дополнительно",
+    "inst.memory": "Память (МБ, пусто = по умолчанию)",
+    "inst.java": "Путь к Java (пусто = автоматически)",
+    "inst.jvm": "Доп. аргументы JVM",
+    "inst.width": "Ширина окна",
+    "inst.height": "Высота окна",
+    "inst.loadingOpt": "Загрузка…",
+    "inst.versionsFail": "Не удалось загрузить версии (нет интернета?)",
+    "inst.noneAvailable": "Нет доступных",
+    "inst.noRelease": "У {loader} нет версии для Minecraft {mc}.",
+    "inst.latestStable": "Последняя стабильная (рекомендуется)",
+    "inst.unstable": "{v} (нестабильная)",
+    "inst.loaderFail": "Не удалось загрузить версии",
+    "inst.pickVersion": "Выберите версию Minecraft.",
+
+    "common.cancel": "Отмена",
+    "common.create": "Создать",
+    "common.save": "Сохранить",
+    "common.done": "Готово",
+
+    "confirm.deleteTitle": "Удалить «{name}»?",
+    "confirm.deleteText": "Её миры, моды и настройки будут удалены навсегда.",
+    "confirm.delete": "Удалить",
+    "confirm.removeModTitle": "Удалить {name}?",
+    "confirm.removeModText": "Мод будет удалён из этой сборки.",
+    "confirm.remove": "Удалить",
+    "confirm.signOutTitle": "Выйти из аккаунта {name}?",
+    "confirm.signOutText": "Аккаунт будет удалён из лаунчера.",
+    "confirm.signOut": "Выйти",
+
+    "acc.title": "Аккаунты",
+    "acc.msSub": "Аккаунт Microsoft · игра по сети",
+    "acc.offlineSub": "Офлайн · только одиночная игра",
+    "acc.signIn": "Войти через Microsoft",
+    "acc.unavailable": "Вход через Microsoft в этой версии пока недоступен. Играйте офлайн, а когда вход будет готов, его включит обновление.",
+    "acc.unavailableTitle": "Вход через Microsoft пока недоступен",
+    "acc.remove": "Удалить",
+
+    "upd.title": "Доступна новая версия",
+    "upd.text": "Liquid Launcher v{v} готов к установке. У вас v{cur}.",
+    "upd.later": "Не сейчас",
+    "upd.install": "Установить",
+    "upd.retry": "Повторить",
+    "upd.starting": "Начинаем загрузку…",
+    "upd.downloading": "Загрузка… {p}%",
+    "upd.installing": "Установка и перезапуск…",
+    "upd.failed": "Ошибка обновления: {msg}",
+
+    "set.title": "Настройки",
+    "set.general": "Основные",
+    "set.language": "Язык",
+    "set.langSystem": "Системный",
+    "set.snapshots": "Показывать снапшоты в списке версий",
+    "set.minimize": "Сворачивать лаунчер во время игры",
+    "set.game": "Игра",
+    "set.memory": "Память",
+    "set.memoryHint": "По умолчанию для всех сборок. На вашем ПК {total}.",
+    "set.java": "Java",
+    "set.javaAuto": "Автоматически (Java от Mojang)",
+    "set.browse": "Обзор…",
+    "set.reset": "Сбросить",
+    "set.jvm": "Доп. аргументы JVM",
+    "set.jvmPlaceholder": "Необязательно, например -XX:+UseG1GC",
+    "set.account": "Аккаунт",
+    "set.accounts": "Аккаунты",
+    "set.manage": "Управление…",
+    "set.launcher": "Лаунчер",
+    "set.version": "Версия",
+    "set.checkUpdates": "Проверить обновления",
+    "set.checking": "Проверка…",
+    "set.upToDate": "Установлена последняя версия",
+    "set.updateFound": "Найдено обновление",
+    "set.checkFailed": "Не удалось проверить (нет интернета?)",
+    "set.devBuild": "Недоступно при запуске из исходников",
+    "set.dataFolder": "Папка лаунчера",
+    "set.open": "Открыть",
+    "set.source": "Исходный код",
+    "set.github": "GitHub",
+    "unit.gb": "{n} ГБ",
+
+    "installed.title": "Уже установлено",
+    "installed.text": "Liquid Launcher {v} уже установлен на этом компьютере. Устанавливать нечего.",
+    "installed.close": "Закрыть",
+    "installed.run": "Запустить",
+  },
+};
+
+let LANG = "en";
+
+/** Picks the language to show: the saved choice, or Windows' language when it's "system". */
+function resolveLanguage(choice: string | undefined, systemLocale?: string): string {
+  if (choice && choice !== "system" && STRINGS[choice]) return choice;
+  const sys = (systemLocale || navigator.language || "en").toLowerCase().split("-")[0];
+  return STRINGS[sys] ? sys : "en";
+}
+
+function setLanguage(code: string) {
+  LANG = STRINGS[code] ? code : "en";
+  document.documentElement.lang = LANG;
+  applyI18n();
+}
+
+/** Text for a key in the current language, with {placeholders} filled in. */
+function t(key: string, vars?: Record<string, string | number>): string {
+  let s = STRINGS[LANG]?.[key] ?? STRINGS.en[key] ?? key;
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+  return s;
+}
+
+/** Locale for dates and numbers in the current language. */
+function tLocale(): string {
+  return LANG === "ru" ? "ru-RU" : "en-US";
+}
+
+/** Fills elements marked with data-i18n (text), data-i18n-placeholder, data-i18n-title. */
+function applyI18n(root: ParentNode = document) {
+  root.querySelectorAll<HTMLElement>("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n!)));
+  root.querySelectorAll<HTMLInputElement>("[data-i18n-placeholder]").forEach((el) => (el.placeholder = t(el.dataset.i18nPlaceholder!)));
+  root.querySelectorAll<HTMLElement>("[data-i18n-title]").forEach((el) => (el.title = t(el.dataset.i18nTitle!)));
+}

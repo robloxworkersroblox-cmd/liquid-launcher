@@ -764,3 +764,131 @@ body.prompt-page { align-items: center; justify-content: center; }
 }
 .copy-field code { flex: 1; min-width: 0; user-select: all; }
 #ms-setup .hint { margin: 4px 0 0; }
+
+/* ---------- Confirm dialog ---------- */
+
+#confirm-dialog { width: 400px; }
+.confirm-body { display: flex; flex-direction: column; gap: 8px; padding: 26px 26px 22px; text-align: center; }
+.confirm-body h2 { margin: 0; font-size: 18px; word-break: break-word; }
+.confirm-body p { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+.confirm-actions { display: flex; gap: 10px; justify-content: center; }
+.confirm-actions .btn { min-width: 120px; }
+.btn-danger {
+  --fill-top: rgba(255, 105, 95, 0.94);
+  --fill-bottom: rgba(230, 55, 45, 0.9);
+  --rim-hi: rgba(255, 255, 255, 0.6);
+  --rim-lo: rgba(255, 255, 255, 0.18);
+  --sheen: rgba(255, 255, 255, 0.36);
+  --glow: rgba(255, 69, 58, 0.5);
+  --ink: #ffffff;
+  font-weight: 630;
+}
+
+/* ---------- Press-and-hold: the glass lifts into a lens (iOS 26/27 style) ----------
+   Held for ~180ms (class .held, set in JS): the button rises and swells, a bright rim of
+   light runs around its edge, shadows deepen and it glows. While held it leans and
+   stretches a little toward the pointer (--hx/--hy, --sx/--sy). Release springs it back. */
+
+.btn.held {
+  transform: translate(var(--hx, 0px), var(--hy, 0px)) scale(calc(1.07 + var(--sx, 0)), calc(1.07 + var(--sy, 0))) !important;
+  filter: brightness(1.14) saturate(1.15);
+  backdrop-filter: blur(30px) saturate(220%) brightness(1.15);
+  z-index: 5;
+  transition:
+    transform 0.45s cubic-bezier(0.25, 1.5, 0.45, 1),
+    box-shadow 0.35s ease,
+    filter 0.35s ease !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55),
+    inset 2px 2px 1px -1px rgba(255, 255, 255, 0.9),
+    inset -2px -2px 1px -1px rgba(255, 255, 255, 0.4),
+    inset 0 0 22px rgba(255, 255, 255, 0.22),
+    0 0 0 0.5px rgba(255, 255, 255, 0.35),
+    0 2px 3px rgba(0, 0, 0, 0.12),
+    0 14px 30px rgba(0, 0, 0, 0.28),
+    0 28px 60px -12px rgba(0, 0, 0, 0.45),
+    0 0 34px -4px var(--glow),
+    0 0 26px -6px rgba(255, 255, 255, 0.35);
+}
+/* stronger lens sheen while held */
+.btn.held::before {
+  background:
+    radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 60%),
+    radial-gradient(80% 60% at 50% 125%, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 70%);
+}
+/* a steady highlight under the pointer */
+.btn.held::after {
+  animation: none;
+  opacity: 1;
+  --ripple: 90px;
+  background: radial-gradient(circle var(--ripple) at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 100%);
+  transition: opacity 0.3s ease;
+}
+.btn-play.held::after { --ripple: 140px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn.held { transform: none !important; }
+}
+
+/* ---------- Settings: iOS inset-grouped list ---------- */
+
+#settings-dialog { width: 600px; max-height: 88vh; }
+.settings-body {
+  display: flex; flex-direction: column; gap: 18px;
+  padding: 26px 26px 22px; max-height: 88vh; overflow-y: auto; box-sizing: border-box;
+}
+.settings-body h2 { margin: 0; font-size: 22px; }
+.set-section { display: flex; flex-direction: column; gap: 6px; }
+.set-heading {
+  font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--faint); padding: 0 14px;
+}
+.set-group {
+  border-radius: 16px; overflow: hidden;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.05));
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.35), 0 6px 18px -8px rgba(0, 0, 0, 0.4);
+}
+.set-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  min-height: 50px; padding: 8px 14px; position: relative;
+}
+/* hairline separators between rows, inset like iOS */
+.set-row + .set-row::before {
+  content: ""; position: absolute; top: 0; left: 14px; right: 0;
+  height: 0.5px; background: rgba(255, 255, 255, 0.12);
+}
+.set-row-col { flex-direction: column; align-items: stretch; gap: 8px; padding-top: 12px; padding-bottom: 12px; }
+.set-row-top { display: flex; justify-content: space-between; align-items: center; }
+.set-label { font-size: 14px; color: var(--text); }
+.set-value { font-size: 13px; color: var(--muted); }
+.set-hint { font-size: 12px; color: var(--faint); }
+.set-java { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.set-path { max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.set-lang { flex-shrink: 0; }
+.set-lang .pill { padding: 5px 12px; font-size: 13px; }
+.set-row input:not([type]) , .set-row input[type="text"] { width: 100%; }
+
+/* iOS-style slider: thin filled track, white glass thumb */
+input[type="range"] {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 26px; background: transparent;
+  padding: 0; border: 0; box-shadow: none; margin: 0;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px; border-radius: 999px;
+  background: linear-gradient(90deg, #30d158 0, #30d158 var(--fill, 50%), rgba(120, 120, 128, 0.36) var(--fill, 50%));
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 26px; height: 26px; border-radius: 50%; margin-top: -10.5px; cursor: grab;
+  background: #ffffff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  transition: transform 0.3s cubic-bezier(0.34, 1.8, 0.5, 1), box-shadow 0.2s;
+}
+input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.18); cursor: grabbing; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(0, 0, 0, 0.06); }
+input[type="range"]:focus { outline: none; box-shadow: none; }
+input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid rgba(10, 132, 255, 0.9); outline-offset: 2px; }
+#settings-dialog { overflow: hidden; }
+/* the dialog is a fixed-height frame; only the list inside scrolls */
+#settings-dialog[open] { display: flex; flex-direction: column; max-height: 88vh; }
+#settings-dialog .settings-body { flex: 1; min-height: 0; max-height: none; }

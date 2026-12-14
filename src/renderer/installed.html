@@ -9,13 +9,14 @@
 <body class="prompt-page">
   <main class="prompt-card" role="alertdialog" aria-labelledby="prompt-title" aria-describedby="prompt-text">
     <img class="prompt-icon" src="logo.svg" alt="" />
-    <h1 id="prompt-title">Already installed</h1>
-    <p id="prompt-text">Liquid Launcher <span id="prompt-version"></span> is already on this PC. There's nothing to install.</p>
+    <h1 id="prompt-title" data-i18n="installed.title">Already installed</h1>
+    <p id="prompt-text"></p>
     <div class="prompt-actions">
-      <button id="prompt-close" class="btn btn-ghost">Close</button>
-      <button id="prompt-run" class="btn btn-primary" autofocus>Run</button>
+      <button id="prompt-close" class="btn btn-ghost" data-i18n="installed.close">Close</button>
+      <button id="prompt-run" class="btn btn-primary" autofocus data-i18n="installed.run">Run</button>
     </div>
   </main>
+  <script src="i18n.js"></script>
   <script src="installed.js"></script>
 </body>
 </html>

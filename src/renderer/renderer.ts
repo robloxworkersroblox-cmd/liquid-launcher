@@ -26,6 +26,13 @@ interface UiSettings {
   closeOnLaunch: boolean;
   activeAccount: string;
   msClientId: string;
+  language: string;
+}
+
+interface AppInfo {
+  version: string;
+  totalMemMb: number;
+  systemLocale: string;
 }
 
 interface MsSignInInfo {
@@ -84,6 +91,11 @@ interface Api {
   signIn(): Promise<MsAccount>;
   removeAccount(uuid: string): Promise<void>;
   msSignInInfo(): Promise<MsSignInInfo>;
+  appInfo(): Promise<AppInfo>;
+  pickJava(): Promise<string | null>;
+  openDataFolder(): Promise<string>;
+  openRepo(): Promise<void>;
+  checkUpdateNow(): Promise<"available" | "none" | "error" | "dev">;
   installUpdate(): Promise<void>;
   onUpdate(cb: (e: UpdateEvent) => void): void;
   getSettings(): Promise<UiSettings>;
@@ -119,11 +131,58 @@ document.addEventListener("pointerdown", (e) => {
 });
 document.addEventListener("animationend", (e) => (e.target as Element).classList?.remove("tap"));
 
+// Press and hold: after a moment the glass lifts into a lens that leans toward the pointer.
+const HOLD_DELAY = 180;
+let holdBtn: HTMLElement | null = null;
+let holdTimer: number | undefined;
+
+function holdFollow(e: PointerEvent) {
+  if (!holdBtn || !holdBtn.classList.contains("held")) return;
+  const r = holdBtn.getBoundingClientRect();
+  // -1..1 from the centre, a little beyond the edges allowed
+  const nx = Math.max(-1.4, Math.min(1.4, (e.clientX - (r.left + r.width / 2)) / (r.width / 2)));
+  const ny = Math.max(-1.4, Math.min(1.4, (e.clientY - (r.top + r.height / 2)) / (r.height / 2)));
+  holdBtn.style.setProperty("--hx", `${(nx * 4).toFixed(2)}px`);
+  holdBtn.style.setProperty("--hy", `${(ny * 3).toFixed(2)}px`);
+  holdBtn.style.setProperty("--sx", (Math.abs(nx) * 0.025).toFixed(3));
+  holdBtn.style.setProperty("--sy", (Math.abs(ny) * 0.03).toFixed(3));
+}
+
+function holdEnd() {
+  clearTimeout(holdTimer);
+  if (holdBtn) {
+    holdBtn.classList.remove("held");
+    for (const v of ["--hx", "--hy", "--sx", "--sy"]) holdBtn.style.removeProperty(v);
+  }
+  holdBtn = null;
+}
+
+document.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  const btn = (e.target as Element | null)?.closest?.(".btn") as HTMLElement | null;
+  if (!btn || (btn as HTMLButtonElement).disabled) return;
+  holdEnd();
+  holdBtn = btn;
+  holdTimer = window.setTimeout(() => {
+    if (holdBtn === btn && !(btn as HTMLButtonElement).disabled) {
+      btn.classList.add("held");
+      holdFollow(e);
+    }
+  }, HOLD_DELAY);
+});
+document.addEventListener("pointermove", holdFollow);
+document.addEventListener("pointerup", holdEnd);
+document.addEventListener("pointercancel", holdEnd);
+window.addEventListener("blur", holdEnd);
+
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
-const LOADER_NAMES: Record<Loader, string> = {
+const LOADER_BRANDS: Record<Loader, string> = {
   vanilla: "Vanilla", fabric: "Fabric", quilt: "Quilt", forge: "Forge", neoforge: "NeoForge",
 };
+const loaderName = (l: Loader) => (l === "vanilla" ? t("loader.vanilla") : LOADER_BRANDS[l]);
+/** Progress stages arrive from the main process in English; show them translated. */
+const stageText = (stage: string) => (STRINGS.en[`stage.${stage}`] ? t(`stage.${stage}`) : stage);
 const MAX_LOG_LINES = 2000;
 
 const state = {
@@ -135,6 +194,37 @@ const state = {
   progress: new Map<string, { stage: string; done: number; total: number }>(),
   editing: null as UiInstance | null,
 };
+
+// ---------- Glass confirm dialog ----------
+// Native confirm() is avoided on purpose: in Electron it can leave text fields unable to
+// take typing until the window is reloaded.
+
+function askConfirm(opts: { title: string; text: string; ok: string; danger?: boolean }): Promise<boolean> {
+  const dlg = document.getElementById("confirm-dialog") as HTMLDialogElement;
+  const ok = document.getElementById("confirm-ok") as HTMLButtonElement;
+  const cancel = document.getElementById("confirm-cancel") as HTMLButtonElement;
+  (document.getElementById("confirm-title") as HTMLElement).textContent = opts.title;
+  (document.getElementById("confirm-text") as HTMLElement).textContent = opts.text;
+  ok.textContent = opts.ok;
+  ok.classList.toggle("btn-danger", !!opts.danger);
+  ok.classList.toggle("btn-primary", !opts.danger);
+  return new Promise((resolve) => {
+    const finish = (v: boolean) => {
+      ok.onclick = cancel.onclick = null;
+      dlg.oncancel = null;
+      dlg.close();
+      resolve(v);
+    };
+    ok.onclick = () => finish(true);
+    cancel.onclick = () => finish(false);
+    dlg.oncancel = (e) => {
+      e.preventDefault();
+      finish(false);
+    };
+    dlg.showModal();
+    cancel.focus(); // safe default for destructive questions
+  });
+}
 
 // ---------- Rendering ----------
 
@@ -158,7 +248,7 @@ function renderList() {
     const name = el("div", "name");
     if (inst.running) name.append(el("span", "dot"));
     name.append(document.createTextNode(inst.name));
-    li.append(name, el("div", "sub", `${inst.mcVersion} · ${LOADER_NAMES[inst.loader]}`));
+    li.append(name, el("div", "sub", `${inst.mcVersion} · ${loaderName(inst.loader)}`));
     li.onclick = () => select(inst.id);
     list.append(li);
   }
@@ -173,20 +263,20 @@ function renderDetail() {
   $("#d-name").textContent = inst.name;
   const meta = $("#d-meta");
   meta.replaceChildren(
-    el("span", "badge", `Minecraft ${inst.mcVersion}`),
-    el("span", "badge", inst.loader === "vanilla" ? "Vanilla" : `${LOADER_NAMES[inst.loader]} ${inst.loaderVersion ?? "(latest)"}`),
-    el("span", "", inst.lastPlayed ? `Last played ${new Date(inst.lastPlayed).toLocaleString()}` : "Never played"),
+    el("span", "badge", t("meta.minecraft", { v: inst.mcVersion })),
+    el("span", "badge", inst.loader === "vanilla" ? loaderName("vanilla") : `${loaderName(inst.loader)} ${inst.loaderVersion ?? t("meta.latest")}`),
+    el("span", "", inst.lastPlayed ? t("meta.lastPlayed", { date: new Date(inst.lastPlayed).toLocaleString(tLocale()) }) : t("meta.never")),
   );
 
   const busy = state.busy.has(inst.id);
   const play = $<HTMLButtonElement>("#d-play");
-  play.textContent = inst.running ? "Stop" : busy ? "Preparing…" : "Play";
+  play.textContent = inst.running ? t("play.stop") : busy ? t("play.preparing") : t("play.play");
   play.classList.toggle("stop", !!inst.running);
   play.disabled = busy && !inst.running;
   $<HTMLButtonElement>("#d-delete").disabled = !!inst.running || busy;
 
   const p = state.progress.get(inst.id);
-  $("#d-stage").textContent = inst.running ? "Running" : p ? `${p.stage}${p.total > 1 ? ` (${p.done}/${p.total})` : ""}` : "Ready";
+  $("#d-stage").textContent = inst.running ? t("stage.running") : p ? `${stageText(p.stage)}${p.total > 1 ? ` (${p.done}/${p.total})` : ""}` : t("stage.ready");
   $("#d-bar").style.width = inst.running ? "100%" : p && p.total ? `${(100 * p.done) / p.total}%` : "0%";
 
   const log = $("#d-log");
@@ -233,17 +323,17 @@ function selectedLoader(): Loader {
 
 async function fillVersions(keep?: string) {
   const select = field<HTMLSelectElement>(instForm, "mcVersion");
-  select.replaceChildren(new Option("Loading…", ""));
+  select.replaceChildren(new Option(t("inst.loadingOpt"), ""));
   try {
     const versions = await bridge.listVersions(field(instForm, "snapshots").checked);
-    select.replaceChildren(...versions.map((v) => new Option(v.type === "snapshot" ? `${v.id} (snapshot)` : v.id, v.id)));
+    select.replaceChildren(...versions.map((v) => new Option(v.type === "snapshot" ? t("inst.snapshot", { v: v.id }) : v.id, v.id)));
     if (keep && versions.some((v) => v.id === keep)) select.value = keep;
     else if (keep) {
       select.prepend(new Option(keep, keep));
       select.value = keep;
     }
   } catch (err) {
-    select.replaceChildren(new Option("Could not load versions (offline?)", ""));
+    select.replaceChildren(new Option(t("inst.versionsFail"), ""));
   }
   await fillLoaderVersions(state.editing?.loaderVersion);
 }
@@ -260,31 +350,31 @@ async function fillLoaderVersions(keep?: string) {
   if (loader === "vanilla" || !mc) return;
 
   const req = ++loaderRequest;
-  select.replaceChildren(new Option("Loading…", ""));
+  select.replaceChildren(new Option(t("inst.loadingOpt"), ""));
   try {
     const versions = await bridge.listLoaderVersions(loader, mc);
     if (req !== loaderRequest) return;
     if (versions.length === 0) {
-      select.replaceChildren(new Option("None available", ""));
-      $("#instance-error").textContent = `${LOADER_NAMES[loader]} has no release for Minecraft ${mc}.`;
+      select.replaceChildren(new Option(t("inst.noneAvailable"), ""));
+      $("#instance-error").textContent = t("inst.noRelease", { loader: loaderName(loader), mc });
       submit.disabled = true;
       return;
     }
     select.replaceChildren(
-      new Option("Latest stable (recommended)", ""),
-      ...versions.map((v) => new Option(v.stable ? v.version : `${v.version} (unstable)`, v.version)),
+      new Option(t("inst.latestStable"), ""),
+      ...versions.map((v) => new Option(v.stable ? v.version : t("inst.unstable", { v: v.version }), v.version)),
     );
     if (keep) select.value = keep;
   } catch {
-    if (req === loaderRequest) select.replaceChildren(new Option("Could not load versions", ""));
+    if (req === loaderRequest) select.replaceChildren(new Option(t("inst.loaderFail"), ""));
   }
 }
 
 function openInstanceDialog(inst: UiInstance | null) {
   state.editing = inst;
   instForm.reset();
-  $("#instance-title").textContent = inst ? `Edit ${inst.name}` : "New instance";
-  $("#instance-submit").textContent = inst ? "Save" : "Create";
+  $("#instance-title").textContent = inst ? t("inst.edit", { name: inst.name }) : t("inst.new");
+  $("#instance-submit").textContent = inst ? t("common.save") : t("common.create");
   $("#instance-error").textContent = "";
   field(instForm, "snapshots").checked = state.settings?.showSnapshots ?? false;
   if (inst) {
@@ -299,6 +389,12 @@ function openInstanceDialog(inst: UiInstance | null) {
   $("#loader-version-label").classList.toggle("hidden", selectedLoader() === "vanilla");
   fillVersions(inst?.mcVersion);
   instDialog.showModal();
+  // Put the cursor in Name so typing always goes there.
+  const nameInput = field(instForm, "name");
+  requestAnimationFrame(() => {
+    nameInput.focus();
+    if (inst) nameInput.select();
+  });
 }
 
 instForm.addEventListener("change", (e) => {
@@ -326,7 +422,7 @@ instForm.addEventListener("submit", async (e) => {
     height: num("height"),
   };
   if (!data.mcVersion) {
-    $("#instance-error").textContent = "Pick a Minecraft version.";
+    $("#instance-error").textContent = t("inst.pickVersion");
     return;
   }
   try {
@@ -341,35 +437,128 @@ instForm.addEventListener("submit", async (e) => {
   }
 });
 
-// ---------- Settings dialog ----------
+// ---------- Settings (iOS-style grouped list; every change saves immediately) ----------
 
 const setDialog = $<HTMLDialogElement>("#settings-dialog");
-const setForm = $<HTMLFormElement>("#settings-form");
+let appInfo: AppInfo = { version: "", totalMemMb: 8192, systemLocale: "en" };
+
+function fmtGb(mb: number): string {
+  const n = Intl.NumberFormat(tLocale(), { maximumFractionDigits: 1 }).format(mb / 1024);
+  return t("unit.gb", { n });
+}
+
+async function saveSetting(patch: Partial<UiSettings>) {
+  state.settings = await bridge.saveSettings(patch);
+}
+
+function memoryMax(): number {
+  // Leave Windows at least 1 GB; round down to 512 MB steps.
+  return Math.max(2048, Math.floor((appInfo.totalMemMb - 1024) / 512) * 512);
+}
+
+function renderSettings() {
+  const s = state.settings!;
+  // Language: System + every supported language
+  const pick = $("#lang-pick");
+  const choices = [{ code: "system", name: t("set.langSystem") }, ...LANGUAGES];
+  pick.replaceChildren(
+    ...choices.map((c) => {
+      const b = el("button", "pill", c.name) as HTMLButtonElement;
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      const on = (s.language || "system") === c.code;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-checked", String(on));
+      b.onclick = async () => {
+        await saveSetting({ language: c.code });
+        setLanguage(resolveLanguage(c.code, appInfo.systemLocale));
+        rerenderAll();
+      };
+      return b;
+    }),
+  );
+
+  $<HTMLInputElement>("#set-snapshots").checked = s.showSnapshots;
+  $<HTMLInputElement>("#set-minimize").checked = s.closeOnLaunch;
+
+  const mem = $<HTMLInputElement>("#set-memory");
+  mem.max = String(memoryMax());
+  mem.value = String(Math.min(Math.max(s.memoryMb, 1024), memoryMax()));
+  $("#set-memory-value").textContent = fmtGb(Number(mem.value));
+  $("#set-memory-hint").textContent = t("set.memoryHint", { total: fmtGb(appInfo.totalMemMb) });
+  paintRange(mem);
+
+  const javaPath = $("#set-java-path");
+  javaPath.textContent = s.javaPath || t("set.javaAuto");
+  javaPath.title = s.javaPath;
+  $("#set-java-reset").classList.toggle("hidden", !s.javaPath);
+
+  $<HTMLInputElement>("#set-jvm").value = s.jvmArgs;
+
+  const ms = activeMs();
+  $("#set-account-name").textContent = ms ? ms.name : `${s.username} · ${t("profile.offline").replace(" ▾", "")}`;
+  $("#set-version").textContent = appInfo.version ? `v${appInfo.version}` : "";
+}
+
+/** Fills the slider track up to the thumb (Chromium has no native "filled" style). */
+function paintRange(r: HTMLInputElement) {
+  const pct = ((Number(r.value) - Number(r.min)) / (Number(r.max) - Number(r.min))) * 100;
+  r.style.setProperty("--fill", `${pct}%`);
+}
 
 function openSettings() {
-  const s = state.settings!;
-  field(setForm, "username").value = s.username;
-  field(setForm, "memoryMb").value = String(s.memoryMb);
-  field(setForm, "javaPath").value = s.javaPath;
-  field(setForm, "jvmArgs").value = s.jvmArgs;
-  field(setForm, "showSnapshots").checked = s.showSnapshots;
-  field(setForm, "closeOnLaunch").checked = s.closeOnLaunch;
+  $("#set-update-status").textContent = "";
+  renderSettings();
   setDialog.showModal();
 }
 
-setForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  state.settings = await bridge.saveSettings({
-    username: field(setForm, "username").value.trim(),
-    memoryMb: Number(field(setForm, "memoryMb").value),
-    javaPath: field(setForm, "javaPath").value.trim(),
-    jvmArgs: field(setForm, "jvmArgs").value.trim(),
-    showSnapshots: field(setForm, "showSnapshots").checked,
-    closeOnLaunch: field(setForm, "closeOnLaunch").checked,
-  });
-  showNickname();
-  setDialog.close();
+$<HTMLInputElement>("#set-snapshots").onchange = (e) => saveSetting({ showSnapshots: (e.target as HTMLInputElement).checked });
+$<HTMLInputElement>("#set-minimize").onchange = (e) => saveSetting({ closeOnLaunch: (e.target as HTMLInputElement).checked });
+$<HTMLInputElement>("#set-memory").addEventListener("input", (e) => {
+  const r = e.target as HTMLInputElement;
+  $("#set-memory-value").textContent = fmtGb(Number(r.value));
+  paintRange(r);
 });
+$<HTMLInputElement>("#set-memory").addEventListener("change", (e) => saveSetting({ memoryMb: Number((e.target as HTMLInputElement).value) }));
+$("#set-java-browse").onclick = async () => {
+  const file = await bridge.pickJava();
+  if (!file) return;
+  await saveSetting({ javaPath: file });
+  renderSettings();
+};
+$("#set-java-reset").onclick = async () => {
+  await saveSetting({ javaPath: "" });
+  renderSettings();
+};
+$<HTMLInputElement>("#set-jvm").addEventListener("change", (e) => saveSetting({ jvmArgs: (e.target as HTMLInputElement).value.trim() }));
+$("#set-accounts").onclick = () => $("#account-switch").click();
+$("#set-open-folder").onclick = () => bridge.openDataFolder();
+$("#set-github").onclick = () => bridge.openRepo();
+$("#set-check-updates").onclick = async () => {
+  const btn = $<HTMLButtonElement>("#set-check-updates");
+  const status = $("#set-update-status");
+  btn.disabled = true;
+  status.textContent = t("set.checking");
+  const result = await bridge.checkUpdateNow().catch(() => "error" as const);
+  status.textContent =
+    result === "none" ? t("set.upToDate") : result === "available" ? t("set.updateFound") : result === "dev" ? t("set.devBuild") : t("set.checkFailed");
+  btn.disabled = false;
+};
+
+/** Redraws everything after a language change. */
+function rerenderAll() {
+  applyI18n();
+  render();
+  if (mods.loaded) renderMods();
+  renderProfile();
+  const accDlg = document.getElementById("accounts-dialog") as HTMLDialogElement;
+  if (accDlg.open) renderAccounts();
+  if (setDialog.open) renderSettings();
+  if (instDialog.open) {
+    $("#instance-title").textContent = state.editing ? t("inst.edit", { name: state.editing.name }) : t("inst.new");
+    $("#instance-submit").textContent = state.editing ? t("common.save") : t("common.create");
+  }
+}
 
 document.querySelectorAll<HTMLButtonElement>("[data-close]").forEach((b) => {
   b.onclick = () => b.closest("dialog")?.close();
@@ -389,7 +578,13 @@ $("#d-clear").onclick = () => {
 $("#d-delete").onclick = async () => {
   const inst = current();
   if (!inst) return;
-  if (!confirm(`Delete "${inst.name}"? Its worlds, mods and settings will be removed permanently.`)) return;
+  const sure = await askConfirm({
+    title: t("confirm.deleteTitle", { name: inst.name }),
+    text: t("confirm.deleteText"),
+    ok: t("confirm.delete"),
+    danger: true,
+  });
+  if (!sure) return;
   await bridge.deleteInstance(inst.id);
   await refresh();
 };
@@ -407,8 +602,8 @@ $("#d-play").onclick = async () => {
     await bridge.launch(inst.id);
   } catch (err) {
     const msg = String((err as Error).message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
-    appendLog(inst.id, `Launch failed: ${msg}`);
-    state.progress.set(inst.id, { stage: "Launch failed", done: 0, total: 0 });
+    appendLog(inst.id, t("launch.failed", { msg }));
+    state.progress.set(inst.id, { stage: t("stage.failed"), done: 0, total: 0 });
   } finally {
     state.busy.delete(inst.id);
     await refresh();
@@ -458,7 +653,7 @@ function errText(err: unknown): string {
 }
 
 function compact(n: number): string {
-  return Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+  return Intl.NumberFormat(tLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
 }
 
 function modIcon(url: string | null | undefined, title: string): HTMLElement {
@@ -543,13 +738,13 @@ function renderMods() {
   $("#mod-more").classList.add("hidden");
 
   if (mods.error) note.textContent = mods.error;
-  else if (vanilla) note.textContent = "This is a vanilla instance. Edit it and pick Fabric, Quilt, Forge or NeoForge to use mods.";
+  else if (vanilla) note.textContent = t("mods.vanillaNote");
   else if (browse) {
     note.textContent = mods.searching && !mods.hits.length
-      ? "Searching…"
-      : `${compact(mods.total)} mods for ${LOADER_NAMES[inst.loader]} ${inst.mcVersion}`;
+      ? t("mods.searching")
+      : t("mods.count", { n: compact(mods.total), loader: loaderName(inst.loader), mc: inst.mcVersion });
   } else {
-    note.textContent = mods.installed.length ? "" : "No mods installed yet. Use Browse Modrinth to add some.";
+    note.textContent = mods.installed.length ? "" : t("mods.none");
   }
 
   if (browse && !vanilla) {
@@ -557,7 +752,7 @@ function renderMods() {
     const more = $<HTMLButtonElement>("#mod-more");
     more.classList.toggle("hidden", mods.hits.length >= mods.total || mods.hits.length === 0);
     more.disabled = mods.searching;
-    more.textContent = mods.searching ? "Loading…" : "Load more";
+    more.textContent = mods.searching ? t("mods.loading") : t("mods.more");
   } else if (!browse) {
     for (const mod of mods.installed) list.append(renderInstalled(inst, mod));
   }
@@ -567,16 +762,16 @@ function renderHit(inst: UiInstance, hit: ModHit): HTMLElement {
   const li = el("li", "mod");
   const body = el("div", "mod-body");
   const title = el("div", "mod-title", hit.title);
-  title.append(el("span", "by", `by ${hit.author}`));
+  title.append(el("span", "by", t("mods.by", { author: hit.author })));
   body.append(
     title,
     el("div", "mod-desc", hit.description),
-    el("div", "mod-sub", `${compact(hit.downloads)} downloads · updated ${new Date(hit.date_modified).toLocaleDateString()}`),
+    el("div", "mod-sub", t("mods.stats", { n: compact(hit.downloads), date: new Date(hit.date_modified).toLocaleDateString(tLocale()) })),
   );
   const btn = el("button", "btn btn-primary btn-small") as HTMLButtonElement;
   const installed = mods.installedProjects.has(hit.project_id);
   const busy = mods.busy.has(hit.project_id);
-  btn.textContent = busy ? "Installing…" : installed ? "Installed" : "Install";
+  btn.textContent = busy ? t("mods.installing") : installed ? t("mods.isInstalled") : t("mods.install");
   btn.disabled = busy || installed;
   if (installed) btn.className = "btn btn-small btn-installed";
   btn.onclick = async () => {
@@ -584,10 +779,10 @@ function renderHit(inst: UiInstance, hit: ModHit): HTMLElement {
     renderMods();
     try {
       const titles = await bridge.installMod(inst.id, hit.project_id);
-      if (titles.length > 1) appendLog(inst.id, `[mods] Installed ${titles[0]} with ${titles.slice(1).join(", ")}`);
+      if (titles.length > 1) appendLog(inst.id, t("mods.installedWith", { a: titles[0], b: titles.slice(1).join(", ") }));
       await refreshInstalled();
     } catch (err) {
-      mods.error = `Couldn't install ${hit.title}: ${errText(err)}`;
+      mods.error = t("mods.installFail", { name: hit.title, err: errText(err) });
     } finally {
       mods.busy.delete(hit.project_id);
       renderMods();
@@ -604,8 +799,8 @@ function renderInstalled(inst: UiInstance, mod: InstalledMod): HTMLElement {
   const name = mod.meta?.title ?? mod.filename.replace(/\.jar$/, "");
   const body = el("div", "mod-body");
   const title = el("div", "mod-title", name);
-  if (mod.meta?.dependency) title.append(el("span", "tag", "dependency"));
-  if (!mod.meta) title.append(el("span", "tag", "manual"));
+  if (mod.meta?.dependency) title.append(el("span", "tag", t("mods.tagDep")));
+  if (!mod.meta) title.append(el("span", "tag", t("mods.tagManual")));
   const sub = el("div", "mod-sub");
   if (mod.meta) sub.append(el("span", "", mod.meta.versionNumber));
   sub.append(el("span", "", mod.filename));
@@ -615,7 +810,7 @@ function renderInstalled(inst: UiInstance, mod: InstalledMod): HTMLElement {
   const busy = mods.busy.has(mod.filename);
   const update = mods.updates[mod.filename];
   if (update) {
-    const up = el("button", "btn btn-small btn-primary", busy ? "Updating…" : `Update to ${update}`) as HTMLButtonElement;
+    const up = el("button", "btn btn-small btn-primary", busy ? t("mods.updating") : t("mods.updateTo", { v: update })) as HTMLButtonElement;
     up.disabled = busy;
     up.onclick = () => modOp(mod.filename, async () => {
       await bridge.updateMod(inst.id, mod.filename);
@@ -625,19 +820,20 @@ function renderInstalled(inst: UiInstance, mod: InstalledMod): HTMLElement {
   }
 
   const sw = el("label", "switch");
-  sw.title = mod.enabled ? "Disable" : "Enable";
+  sw.title = mod.enabled ? t("mods.disable") : t("mods.enable");
   const box = document.createElement("input");
   box.type = "checkbox";
   box.checked = mod.enabled;
   box.disabled = busy || !!inst.running;
-  box.setAttribute("aria-label", `${name} enabled`);
+  box.setAttribute("aria-label", t("mods.enabledAria", { name }));
   box.onchange = () => modOp(mod.filename, () => bridge.setModEnabled(inst.id, mod.filename, box.checked));
   sw.append(box, el("span"));
 
-  const rm = el("button", "btn btn-small btn-ghost danger", "Remove") as HTMLButtonElement;
+  const rm = el("button", "btn btn-small btn-ghost danger", t("mods.remove")) as HTMLButtonElement;
   rm.disabled = busy || !!inst.running;
-  rm.onclick = () => {
-    if (!confirm(`Remove ${name} from this instance?`)) return;
+  rm.onclick = async () => {
+    const sure = await askConfirm({ title: t("confirm.removeModTitle", { name }), text: t("confirm.removeModText"), ok: t("confirm.remove"), danger: true });
+    if (!sure) return;
     modOp(mod.filename, () => bridge.removeMod(inst.id, mod.filename));
   };
   actions.append(sw, rm);
@@ -686,19 +882,19 @@ $("#mod-updates").onclick = async () => {
   if (!inst) return;
   const btn = $<HTMLButtonElement>("#mod-updates");
   btn.disabled = true;
-  btn.textContent = "Checking…";
+  btn.textContent = t("mods.checking");
   try {
     mods.updates = await bridge.checkModUpdates(inst.id);
     const n = Object.keys(mods.updates).length;
     mods.error = "";
     renderMods();
-    $("#mods-note").textContent = n ? `${n} update${n > 1 ? "s" : ""} available.` : "All mods from Modrinth are up to date.";
+    $("#mods-note").textContent = n ? t("mods.updatesFound", { n }) : t("mods.upToDate");
   } catch (err) {
     mods.error = errText(err);
     renderMods();
   } finally {
     btn.disabled = false;
-    btn.textContent = "Check for updates";
+    btn.textContent = t("mods.checkUpdates");
   }
 };
 
@@ -747,10 +943,10 @@ async function saveNickname() {
   const name = nickInput.value.trim();
   if (!NICK_RE.test(name) || name === state.settings?.username) return;
   state.settings = await bridge.saveSettings({ username: name });
-  nickHint.textContent = "Saved";
+  nickHint.textContent = t("nick.saved");
   nickHint.classList.remove("error");
   setTimeout(() => {
-    if (nickHint.textContent === "Saved") nickHint.textContent = "";
+    if (nickHint.textContent === t("nick.saved")) nickHint.textContent = "";
   }, 1500);
 }
 
@@ -759,7 +955,7 @@ nickInput.addEventListener("input", () => {
   const ok = NICK_RE.test(name);
   nickInput.classList.toggle("invalid", !ok);
   nickHint.classList.toggle("error", !ok);
-  nickHint.textContent = ok ? "" : "3–16 letters, numbers or _";
+  nickHint.textContent = ok ? "" : t("nick.rule");
   setAvatar($("#avatar"), null, name);
   clearTimeout(nickTimer);
   if (ok) nickTimer = window.setTimeout(saveNickname, 500);
@@ -808,9 +1004,9 @@ function setAvatar(box: HTMLElement, skinUrl: string | null | undefined, name: s
 function renderProfile() {
   const ms = activeMs();
   const pill = $("#account-switch");
-  pill.textContent = ms ? "Microsoft ▾" : "Offline ▾";
+  pill.textContent = ms ? t("profile.microsoft") : t("profile.offline");
   pill.classList.toggle("ms", !!ms);
-  $("#profile-label").textContent = ms ? "Signed in" : "Nickname";
+  $("#profile-label").textContent = ms ? t("profile.signedIn") : t("profile.nickname");
   nickInput.classList.toggle("hidden", !!ms);
   const msName = $("#ms-name");
   msName.classList.toggle("hidden", !ms);
@@ -838,7 +1034,7 @@ function accountRow(id: string, name: string, sub: string, skinUrl?: string, onR
   body.append(el("div", "acct-name", name), el("div", "acct-sub", sub));
   li.append(avatar, body, el("span", "acct-check", "✓"));
   if (onRemove) {
-    const rm = el("button", "btn btn-small btn-ghost danger", "Remove") as HTMLButtonElement;
+    const rm = el("button", "btn btn-small btn-ghost danger", t("acc.remove")) as HTMLButtonElement;
     rm.type = "button";
     rm.onclick = (e) => {
       e.stopPropagation();
@@ -860,8 +1056,14 @@ function renderAccounts() {
   const list = $("#account-list");
   list.replaceChildren(
     ...accounts.map((a) =>
-      accountRow(a.uuid, a.name, "Microsoft account · online play", a.skinUrl, async () => {
-        if (!confirm(`Sign out ${a.name} and remove it from this launcher?`)) return;
+      accountRow(a.uuid, a.name, t("acc.msSub"), a.skinUrl, async () => {
+        const sure = await askConfirm({
+          title: t("confirm.signOutTitle", { name: a.name }),
+          text: t("confirm.signOutText"),
+          ok: t("confirm.signOut"),
+          danger: true,
+        });
+        if (!sure) return;
         await bridge.removeAccount(a.uuid);
         accounts = await bridge.listAccounts();
         state.settings = await bridge.getSettings();
@@ -869,7 +1071,7 @@ function renderAccounts() {
         renderProfile();
       }),
     ),
-    accountRow("offline", state.settings?.username ?? "Player", "Offline · single-player only"),
+    accountRow("offline", state.settings?.username ?? "Player", t("acc.offlineSub")),
   );
   renderMsAvailability();
 }
@@ -882,7 +1084,7 @@ function renderMsAvailability() {
   const canSignIn = msInfo.builtIn || (msInfo.developer ? devId : msInfo.available);
   const signin = $<HTMLButtonElement>("#ms-signin");
   signin.disabled = !canSignIn;
-  signin.title = canSignIn ? "" : "Microsoft sign-in isn't available yet";
+  signin.title = canSignIn ? "" : t("acc.unavailableTitle");
   $("#ms-unavailable").classList.toggle("hidden", canSignIn || msInfo.developer);
   $("#ms-setup").classList.toggle("hidden", !msInfo.developer || msInfo.builtIn);
 }
@@ -954,32 +1156,32 @@ function updState(opts: { status?: string; progress?: number | null; busy?: bool
 bridge.onUpdate((e) => {
   switch (e.type) {
     case "available":
-      $("#update-text").textContent = `Liquid Launcher v${e.version} is ready to install. You have v${e.current}.`;
+      $("#update-text").textContent = t("upd.text", { v: e.version, cur: e.current });
       $("#update-notes").textContent = e.notes ?? "";
       $("#update-notes").classList.toggle("hidden", !e.notes);
-      $("#update-install").textContent = "Install now";
+      $("#update-install").textContent = t("upd.install");
       updState({ busy: false, progress: null });
       if (!updDialog.open) updDialog.showModal();
       break;
     case "progress":
-      updState({ status: `Downloading… ${e.percent}%`, progress: e.percent, busy: true });
+      updState({ status: t("upd.downloading", { p: e.percent }), progress: e.percent, busy: true });
       break;
     case "downloaded":
-      updState({ status: "Installing and restarting…", progress: 100, busy: true });
+      updState({ status: t("upd.installing"), progress: 100, busy: true });
       break;
     case "error":
-      $("#update-install").textContent = "Try again";
-      updState({ status: `Update failed: ${e.message}`, progress: null, busy: false, error: true });
+      $("#update-install").textContent = t("upd.retry");
+      updState({ status: t("upd.failed", { msg: e.message }), progress: null, busy: false, error: true });
       break;
   }
 });
 
 $("#update-install").onclick = async () => {
-  updState({ status: "Starting download…", progress: 0, busy: true });
+  updState({ status: t("upd.starting"), progress: 0, busy: true });
   try {
     await bridge.installUpdate();
   } catch (err) {
-    updState({ status: `Update failed: ${errText(err)}`, progress: null, busy: false, error: true });
+    updState({ status: t("upd.failed", { msg: errText(err) }), progress: null, busy: false, error: true });
   }
 };
 $("#update-later").onclick = () => updDialog.close();
@@ -988,8 +1190,15 @@ updDialog.addEventListener("cancel", (e) => {
   if (updBusy) e.preventDefault();
 });
 
+// Account changes made from Settings → Manage… show up when the accounts dialog closes.
+document.getElementById("accounts-dialog")!.addEventListener("close", () => {
+  if (setDialog.open) renderSettings();
+});
+
 (async () => {
   state.settings = await bridge.getSettings();
+  appInfo = await bridge.appInfo().catch(() => appInfo);
+  setLanguage(resolveLanguage(state.settings.language, appInfo.systemLocale));
   accounts = await bridge.listAccounts().catch(() => []);
   showNickname();
   await refresh();
