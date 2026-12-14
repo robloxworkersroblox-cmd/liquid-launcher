@@ -14,13 +14,24 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") api.installedChoice("close");
   });
-  // Liquid glass: move each button's specular highlight to follow the cursor.
-  document.addEventListener("pointermove", (e) => {
+  // Liquid glass: track the pointer on buttons (for the press ripple).
+  function glassPoint(e: PointerEvent): HTMLElement | null {
     const btn = (e.target as Element | null)?.closest?.(".btn") as HTMLElement | null;
-    if (!btn) return;
+    if (!btn) return null;
     const r = btn.getBoundingClientRect();
     btn.style.setProperty("--mx", `${e.clientX - r.left}px`);
     btn.style.setProperty("--my", `${e.clientY - r.top}px`);
+    return btn;
+  }
+  document.addEventListener("pointermove", glassPoint);
+  // Click feel: restart the light ripple from the press point on every press.
+  document.addEventListener("pointerdown", (e) => {
+    const btn = glassPoint(e);
+    if (!btn || (btn as HTMLButtonElement).disabled) return;
+    btn.classList.remove("tap");
+    void btn.offsetWidth; // restart the animation
+    btn.classList.add("tap");
   });
+  document.addEventListener("animationend", (e) => (e.target as Element).classList?.remove("tap"));
   run.focus();
 })();

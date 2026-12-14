@@ -117,20 +117,29 @@ html.acrylic body::before { opacity: 0.75; }
 .instance-list .sub { color: var(--muted); font-size: 12px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
 
-/* ---------- Buttons: iOS-style Liquid Glass ----------
-   Clean capsules of frosted glass, like iOS 26:
-   - uniform translucent fill with background blur
-   - a thin rim of light, brightest at the top-left
-   - soft, shallow shadow (no gloss band)
-   - white semibold labels; tinted glass for prominent actions
-   - pressing brightens the glass and swells it slightly, with light at the touch point */
+/* ---------- Buttons: iOS-style Liquid Glass (soft, deep, clicky) ----------
+   glass   frosted translucent fill, faint top-to-bottom tint, strong background blur
+   lens    light catches both edges: bright top-left rim, softer bottom-right rim,
+           plus a faint inner glow ring like the lens edge of iOS Liquid Glass
+   sheen   ::before, a soft diffuse glow across the top (no hard gloss band)
+   depth   stacked soft shadows so the glass floats
+   click   press squishes it down fast; release springs back with a small bounce;
+           a ripple of light spreads from the press point (::after, .tap added in JS) */
+
+@property --ripple {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 
 .btn {
-  --fill: rgba(255, 255, 255, 0.1);
-  --fill-hover: rgba(255, 255, 255, 0.15);
-  --fill-press: rgba(255, 255, 255, 0.24);
-  --rim-hi: rgba(255, 255, 255, 0.42);
-  --rim-lo: rgba(255, 255, 255, 0.1);
+  --fill-top: rgba(255, 255, 255, 0.15);
+  --fill-bottom: rgba(255, 255, 255, 0.07);
+  --rim-hi: rgba(255, 255, 255, 0.5);
+  --rim-lo: rgba(255, 255, 255, 0.16);
+  --sheen: rgba(255, 255, 255, 0.3);
+  --glow: rgba(0, 0, 0, 0);
+  --ripple-color: rgba(255, 255, 255, 0.45);
   --ink: #ffffff;
 
   position: relative;
@@ -141,135 +150,178 @@ html.acrylic body::before { opacity: 0.75; }
   letter-spacing: -0.005em;
   color: var(--ink);
   cursor: pointer;
-  padding: 8px 18px;
-  min-height: 34px;
+  padding: 9px 19px;
+  min-height: 36px;
   border-radius: 999px;
-  border: 0.5px solid rgba(255, 255, 255, 0.16);
-  background: var(--fill);
-  backdrop-filter: blur(20px) saturate(180%);
+  border: 0.5px solid rgba(255, 255, 255, 0.2);
+  background: linear-gradient(180deg, var(--fill-top), var(--fill-bottom));
+  backdrop-filter: blur(24px) saturate(190%) brightness(1.05);
   box-shadow:
-    inset 1px 1px 0 var(--rim-hi),
-    inset -1px -1px 0 var(--rim-lo),
-    inset 0 0 8px rgba(255, 255, 255, 0.05),
-    0 4px 14px rgba(0, 0, 0, 0.16);
+    inset 1.5px 1.5px 0.5px -0.5px var(--rim-hi),
+    inset -1.5px -1.5px 0.5px -0.5px var(--rim-lo),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.08),
+    inset 0 0 16px rgba(255, 255, 255, 0.07),
+    0 1px 1px rgba(0, 0, 0, 0.1),
+    0 4px 10px rgba(0, 0, 0, 0.14),
+    0 12px 28px -8px rgba(0, 0, 0, 0.3),
+    0 10px 30px -10px var(--glow);
   transition:
-    transform 0.35s cubic-bezier(0.2, 1.4, 0.4, 1),
-    background-color 0.2s ease,
-    background 0.2s ease,
-    box-shadow 0.25s ease;
+    transform 0.5s cubic-bezier(0.34, 1.8, 0.5, 1),
+    box-shadow 0.3s ease,
+    filter 0.3s ease;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
 }
 
-/* light where you press */
+/* soft diffuse sheen across the top */
+.btn::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(120% 90% at 50% -25%, var(--sheen), rgba(255, 255, 255, 0) 62%),
+    radial-gradient(60% 50% at 50% 120%, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 70%);
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+/* light ripple from the press point */
 .btn::after {
   content: "";
   position: absolute;
   z-index: -1;
   inset: 0;
   border-radius: inherit;
-  background: radial-gradient(circle 60px at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 70%);
+  background: radial-gradient(circle var(--ripple) at var(--mx, 50%) var(--my, 50%), var(--ripple-color), rgba(255, 255, 255, 0) 100%);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.3s ease;
+}
+.btn.tap::after { animation: glass-ripple 0.6s cubic-bezier(0.2, 0.7, 0.3, 1); }
+@keyframes glass-ripple {
+  0% { --ripple: 0px; opacity: 1; }
+  100% { --ripple: 220px; opacity: 0; }
 }
 
-.btn:hover { background: var(--fill-hover); }
-.btn:active {
-  background: var(--fill-press);
-  transform: scale(1.04);
-  transition-duration: 0.12s;
+.btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
   box-shadow:
-    inset 1px 1px 0 var(--rim-hi),
-    inset -1px -1px 0 var(--rim-lo),
-    inset 0 0 12px rgba(255, 255, 255, 0.12),
-    0 6px 20px rgba(0, 0, 0, 0.2);
+    inset 1.5px 1.5px 0.5px -0.5px var(--rim-hi),
+    inset -1.5px -1.5px 0.5px -0.5px var(--rim-lo),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.1),
+    inset 0 0 18px rgba(255, 255, 255, 0.1),
+    0 2px 2px rgba(0, 0, 0, 0.1),
+    0 8px 16px rgba(0, 0, 0, 0.16),
+    0 18px 36px -10px rgba(0, 0, 0, 0.34),
+    0 14px 38px -10px var(--glow);
 }
-.btn:active::after { opacity: 1; transition-duration: 0.05s; }
-.btn:focus-visible { outline: 2px solid rgba(10, 132, 255, 0.9); outline-offset: 2px; }
+
+/* the click: a quick squish, then the spring-back above brings it home with a bounce */
+.btn:active {
+  transform: scale(0.94);
+  filter: brightness(1.15);
+  transition: transform 0.07s ease-out, box-shadow 0.07s ease-out, filter 0.07s ease-out;
+  box-shadow:
+    inset 1px 1px 0.5px -0.5px var(--rim-hi),
+    inset -1px -1px 0.5px -0.5px var(--rim-lo),
+    inset 0 2px 8px rgba(0, 0, 0, 0.18),
+    inset 0 0 20px rgba(255, 255, 255, 0.14),
+    0 1px 1px rgba(0, 0, 0, 0.12),
+    0 2px 6px rgba(0, 0, 0, 0.16),
+    0 6px 16px -8px var(--glow);
+}
+
+.btn:focus-visible { outline: 2px solid rgba(10, 132, 255, 0.9); outline-offset: 3px; }
 .btn:disabled,
 .btn:disabled:hover,
 .btn:disabled:active {
   opacity: 0.4;
   cursor: default;
   transform: none;
-  background: var(--fill);
+  filter: none;
 }
-.btn:disabled::after { opacity: 0; }
+.btn:disabled::after { animation: none; }
 
-/* plain glass, a little clearer */
+/* clearer glass */
 .btn-ghost {
-  --fill: rgba(255, 255, 255, 0.07);
-  --fill-hover: rgba(255, 255, 255, 0.12);
-  --rim-hi: rgba(255, 255, 255, 0.32);
+  --fill-top: rgba(255, 255, 255, 0.11);
+  --fill-bottom: rgba(255, 255, 255, 0.04);
+  --rim-hi: rgba(255, 255, 255, 0.42);
+  --sheen: rgba(255, 255, 255, 0.22);
 }
 
-/* prominent: iOS system green, tinted glass */
+/* prominent: iOS green, tinted glass */
 .btn-primary {
-  --fill: rgba(48, 209, 88, 0.88);
-  --fill-hover: rgba(60, 220, 100, 0.92);
-  --fill-press: rgba(90, 232, 125, 0.95);
-  --rim-hi: rgba(255, 255, 255, 0.5);
-  --rim-lo: rgba(0, 0, 0, 0.08);
+  --fill-top: rgba(92, 232, 130, 0.94);
+  --fill-bottom: rgba(40, 196, 84, 0.9);
+  --rim-hi: rgba(255, 255, 255, 0.62);
+  --rim-lo: rgba(255, 255, 255, 0.2);
+  --sheen: rgba(255, 255, 255, 0.38);
+  --glow: rgba(48, 209, 88, 0.55);
+  --ripple-color: rgba(255, 255, 255, 0.55);
   --ink: #ffffff;
-  font-weight: 620;
-  box-shadow:
-    inset 1px 1px 0 var(--rim-hi),
-    inset -1px -1px 0 var(--rim-lo),
-    0 4px 16px rgba(48, 209, 88, 0.28);
+  font-weight: 630;
+  text-shadow: 0 1px 1px rgba(0, 70, 25, 0.25);
 }
 
-/* destructive: red label on glass, as on iOS */
+/* destructive: red label on glass */
 .danger { color: #ff453a; }
-.btn.danger { --ink: #ff453a; }
+.btn.danger { --ink: #ff6b62; --ripple-color: rgba(255, 90, 80, 0.35); }
 
-.btn-small { padding: 5px 13px; min-height: 28px; font-size: 12.5px; }
-.btn.wide { width: 100%; text-align: left; border-radius: 14px; padding: 11px 16px; }
+.btn-small { padding: 6px 14px; min-height: 30px; font-size: 12.5px; }
+.btn.wide { width: 100%; text-align: left; border-radius: 16px; padding: 12px 16px; }
+.btn.wide:active { transform: scale(0.97); }
 .btn-installed {
-  --fill: rgba(255, 255, 255, 0.05);
-  --rim-hi: rgba(255, 255, 255, 0.2);
+  --fill-top: rgba(255, 255, 255, 0.07);
+  --fill-bottom: rgba(255, 255, 255, 0.03);
+  --rim-hi: rgba(255, 255, 255, 0.22);
+  --sheen: rgba(255, 255, 255, 0.1);
   --ink: var(--muted);
 }
 
-/* the big Play button: large prominent green capsule */
+/* the big Play button: a thick, glowing green glass capsule */
 .btn-play {
-  --fill: rgba(48, 209, 88, 0.92);
-  --fill-hover: rgba(62, 220, 102, 0.95);
-  --fill-press: rgba(95, 235, 130, 0.97);
-  --rim-hi: rgba(255, 255, 255, 0.55);
-  --rim-lo: rgba(0, 0, 0, 0.1);
+  --fill-top: rgba(100, 238, 140, 0.96);
+  --fill-bottom: rgba(34, 192, 80, 0.94);
+  --rim-hi: rgba(255, 255, 255, 0.7);
+  --rim-lo: rgba(255, 255, 255, 0.24);
+  --sheen: rgba(255, 255, 255, 0.45);
+  --glow: rgba(48, 209, 88, 0.7);
+  --ripple-color: rgba(255, 255, 255, 0.6);
   --ink: #ffffff;
   font-size: 19px;
-  font-weight: 650;
-  letter-spacing: 0;
-  padding: 15px 56px;
-  box-shadow:
-    inset 1px 1px 0 var(--rim-hi),
-    inset -1px -1px 0 var(--rim-lo),
-    0 8px 28px rgba(48, 209, 88, 0.35);
+  font-weight: 680;
+  letter-spacing: 0.01em;
+  padding: 16px 58px;
+  text-shadow: 0 1px 2px rgba(0, 70, 25, 0.3);
 }
-.btn-play::after { background: radial-gradient(circle 100px at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 70%); }
-.btn-play:active { box-shadow: inset 1px 1px 0 var(--rim-hi), inset -1px -1px 0 var(--rim-lo), 0 10px 34px rgba(48, 209, 88, 0.45); }
+.btn-play:active { transform: scale(0.95); }
 .btn-play.stop {
-  --fill: rgba(255, 69, 58, 0.9);
-  --fill-hover: rgba(255, 85, 75, 0.93);
-  --fill-press: rgba(255, 115, 105, 0.96);
-  box-shadow: inset 1px 1px 0 var(--rim-hi), inset -1px -1px 0 var(--rim-lo), 0 8px 28px rgba(255, 69, 58, 0.35);
+  --fill-top: rgba(255, 120, 110, 0.96);
+  --fill-bottom: rgba(235, 60, 50, 0.94);
+  --glow: rgba(255, 69, 58, 0.6);
+  text-shadow: 0 1px 2px rgba(90, 0, 0, 0.3);
 }
 
-/* Microsoft sign-in: bright white capsule with dark label */
+/* Microsoft sign-in: bright white glass, dark label */
 .btn-ms {
-  --fill: rgba(255, 255, 255, 0.92);
-  --fill-hover: rgba(255, 255, 255, 0.97);
-  --fill-press: #ffffff;
+  --fill-top: rgba(255, 255, 255, 0.96);
+  --fill-bottom: rgba(236, 240, 247, 0.9);
   --rim-hi: rgba(255, 255, 255, 1);
-  --rim-lo: rgba(0, 0, 0, 0.06);
+  --rim-lo: rgba(0, 0, 0, 0.05);
+  --sheen: rgba(255, 255, 255, 0.6);
+  --glow: rgba(140, 180, 255, 0.35);
+  --ripple-color: rgba(120, 160, 255, 0.25);
   --ink: #1c1c1e;
   display: flex; align-items: center; justify-content: center; gap: 10px;
-  padding: 11px 16px; border-radius: 14px;
+  padding: 12px 16px; border-radius: 16px;
 }
-.btn-ms::after { background: radial-gradient(circle 60px at var(--mx, 50%) var(--my, 50%), rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0) 70%); }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn, .btn:active { transition: none; transform: none; }
+  .btn, .btn:hover, .btn:active { transition: none; transform: none; }
+  .btn.tap::after { animation: none; }
 }
 
 /* ---------- Main area ---------- */
@@ -630,3 +682,68 @@ body.prompt-page { align-items: center; justify-content: center; }
 .update-status.error { color: var(--danger); }
 .update-actions { display: flex; gap: 10px; margin-top: 8px; }
 .update-actions .btn { min-width: 120px; }
+
+/* ---------- Soft, clicky glass for small controls ---------- */
+
+.tab, .pill, .segmented span, .acct-pill {
+  transition:
+    transform 0.5s cubic-bezier(0.34, 1.8, 0.5, 1),
+    background 0.25s ease,
+    box-shadow 0.25s ease,
+    color 0.2s ease;
+}
+.tab:active, .pill:active, .segmented span:active, .acct-pill:active {
+  transform: scale(0.93);
+  transition: transform 0.07s ease-out, background 0.1s ease;
+}
+
+/* selected segment: a soft raised glass lozenge */
+.tab.active, .pill.active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.14));
+  box-shadow:
+    inset 1.5px 1.5px 0.5px -0.5px rgba(255, 255, 255, 0.45),
+    inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.14),
+    0 1px 1px rgba(0, 0, 0, 0.1),
+    0 4px 10px rgba(0, 0, 0, 0.16),
+    0 8px 20px -8px rgba(0, 0, 0, 0.3);
+}
+.tabs, .pill-group {
+  background: rgba(118, 118, 128, 0.22);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22), inset 0 -0.5px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* loader chips: soft glass, glowing green when chosen */
+.segmented span {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05));
+  box-shadow:
+    inset 1.5px 1.5px 0.5px -0.5px rgba(255, 255, 255, 0.42),
+    inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.12),
+    0 1px 1px rgba(0, 0, 0, 0.1),
+    0 4px 12px -4px rgba(0, 0, 0, 0.3);
+}
+.segmented span:hover { transform: translateY(-1px); }
+.segmented input:checked + span {
+  background: linear-gradient(180deg, rgba(92, 232, 130, 0.94), rgba(40, 196, 84, 0.9));
+  box-shadow:
+    inset 1.5px 1.5px 0.5px -0.5px rgba(255, 255, 255, 0.62),
+    inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.2),
+    0 1px 1px rgba(0, 0, 0, 0.1),
+    0 6px 18px -6px rgba(48, 209, 88, 0.6);
+  text-shadow: 0 1px 1px rgba(0, 70, 25, 0.25);
+}
+
+/* account pill */
+.acct-pill {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.08));
+  box-shadow:
+    inset 1.5px 1.5px 0.5px -0.5px rgba(255, 255, 255, 0.45),
+    inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.12),
+    0 3px 8px -3px rgba(0, 0, 0, 0.35);
+}
+.acct-pill:hover { transform: translateY(-1px); }
+.acct-pill.ms { background: linear-gradient(180deg, rgba(70, 160, 255, 0.7), rgba(10, 120, 255, 0.55)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tab, .pill, .segmented span, .acct-pill { transition: none; }
+  .tab:active, .pill:active, .segmented span:active, .acct-pill:active, .segmented span:hover, .acct-pill:hover { transform: none; }
+}

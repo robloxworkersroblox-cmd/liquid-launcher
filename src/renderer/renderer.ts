@@ -92,14 +92,25 @@ const bridge = (window as unknown as { api: Api }).api;
 // The window is see-through (Windows 11 acrylic) when main says so.
 if (new URLSearchParams(location.search).has("acrylic")) document.documentElement.classList.add("acrylic");
 
-// Liquid glass: move each button's specular highlight to follow the cursor.
-document.addEventListener("pointermove", (e) => {
+// Liquid glass: track the pointer on buttons (for the press ripple).
+function glassPoint(e: PointerEvent): HTMLElement | null {
   const btn = (e.target as Element | null)?.closest?.(".btn") as HTMLElement | null;
-  if (!btn) return;
+  if (!btn) return null;
   const r = btn.getBoundingClientRect();
   btn.style.setProperty("--mx", `${e.clientX - r.left}px`);
   btn.style.setProperty("--my", `${e.clientY - r.top}px`);
+  return btn;
+}
+document.addEventListener("pointermove", glassPoint);
+// Click feel: restart the light ripple from the press point on every press.
+document.addEventListener("pointerdown", (e) => {
+  const btn = glassPoint(e);
+  if (!btn || (btn as HTMLButtonElement).disabled) return;
+  btn.classList.remove("tap");
+  void btn.offsetWidth; // restart the animation
+  btn.classList.add("tap");
 });
+document.addEventListener("animationend", (e) => (e.target as Element).classList?.remove("tap"));
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
