@@ -20,6 +20,8 @@ export interface Instance {
   height?: number;
   created: string;
   lastPlayed?: string;
+  /** Set when the instance was created from a modpack. */
+  modpack?: { projectId?: string; versionId?: string; name: string; iconUrl?: string | null };
 }
 
 export type InstanceInput = Pick<Instance, "name" | "mcVersion" | "loader" | "loaderVersion"> &
@@ -32,6 +34,8 @@ export interface Settings {
   jvmArgs: string;
   showSnapshots: boolean;
   closeOnLaunch: boolean;
+  /** Last launcher version whose "What's new" the user has seen. */
+  lastSeenVersion?: string;
   /** "offline", or the UUID of a signed-in Microsoft account. */
   activeAccount: string;
   /** Client ID of the user's own Azure app registration, approved for the Minecraft API. */

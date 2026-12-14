@@ -15,6 +15,7 @@ interface UiInstance {
   height?: number;
   lastPlayed?: string;
   running?: boolean;
+  modpack?: { projectId?: string; versionId?: string; name: string; iconUrl?: string | null };
 }
 
 interface UiSettings {
@@ -27,12 +28,14 @@ interface UiSettings {
   activeAccount: string;
   msClientId: string;
   language: string;
+  lastSeenVersion?: string;
 }
 
 interface AppInfo {
   version: string;
   totalMemMb: number;
   systemLocale: string;
+  packaged: boolean;
 }
 
 interface MsSignInInfo {
@@ -78,15 +81,20 @@ interface Api {
   createInstance(input: Partial<UiInstance>): Promise<UiInstance>;
   updateInstance(id: string, patch: Partial<UiInstance>): Promise<UiInstance>;
   deleteInstance(id: string): Promise<void>;
-  openFolder(id: string, sub?: "mods"): Promise<string>;
-  searchMods(id: string, params: { query: string; sort: string; offset: number }): Promise<{ hits: ModHit[]; total_hits: number }>;
-  listMods(id: string): Promise<InstalledMod[]>;
-  installedProjects(id: string): Promise<string[]>;
-  installMod(id: string, projectId: string): Promise<string[]>;
-  setModEnabled(id: string, file: string, on: boolean): Promise<void>;
-  removeMod(id: string, file: string): Promise<void>;
-  checkModUpdates(id: string): Promise<Record<string, string>>;
-  updateMod(id: string, file: string): Promise<void>;
+  openFolder(id: string, sub?: string): Promise<string>;
+  searchContent(id: string, type: string, params: { query: string; sort: string; offset: number }): Promise<{ hits: ModHit[]; total_hits: number }>;
+  listContent(id: string, type: string): Promise<InstalledMod[]>;
+  installedProjects(id: string, type: string): Promise<string[]>;
+  installContent(id: string, type: string, projectId: string): Promise<string[]>;
+  setContentEnabled(id: string, type: string, file: string, on: boolean): Promise<void>;
+  removeContent(id: string, type: string, file: string): Promise<void>;
+  checkContentUpdates(id: string, type: string): Promise<Record<string, string>>;
+  updateContent(id: string, type: string, file: string): Promise<void>;
+  shaderLoader(id: string): Promise<{ slug: string | null; name: string | null; installed: boolean }>;
+  searchModpacks(params: { query: string; sort: string; offset: number }): Promise<{ hits: ModHit[]; total_hits: number }>;
+  installModpack(projectId: string): Promise<UiInstance>;
+  importModpack(): Promise<UiInstance | null>;
+  onModpackProgress(cb: (p: { stage: string; done: number; total: number }) => void): void;
   listAccounts(): Promise<MsAccount[]>;
   signIn(): Promise<MsAccount>;
   removeAccount(uuid: string): Promise<void>;
@@ -248,7 +256,7 @@ function renderList() {
     const name = el("div", "name");
     if (inst.running) name.append(el("span", "dot"));
     name.append(document.createTextNode(inst.name));
-    li.append(name, el("div", "sub", `${inst.mcVersion} · ${loaderName(inst.loader)}`));
+    li.append(name, el("div", "sub", `${inst.mcVersion} · ${loaderName(inst.loader)}${inst.modpack ? ` · ${t("packs.tag")}` : ""}`));
     li.onclick = () => select(inst.id);
     list.append(li);
   }
@@ -294,7 +302,8 @@ function select(id: string) {
   if (state.selected !== id) resetMods();
   state.selected = id;
   render();
-  if (activeTab === "mods") loadMods();
+  refreshCounts();
+  if (activeTab !== "log") loadMods();
 }
 
 function appendLog(id: string, line: string) {
@@ -431,7 +440,8 @@ instForm.addEventListener("submit", async (e) => {
     resetMods(); // game or loader version may have changed
     state.selected = saved.id;
     await refresh();
-    if (activeTab === "mods") loadMods();
+    refreshCounts();
+    if (activeTab !== "log") loadMods();
   } catch (err) {
     $("#instance-error").textContent = String((err as Error).message ?? err);
   }
@@ -440,7 +450,7 @@ instForm.addEventListener("submit", async (e) => {
 // ---------- Settings (iOS-style grouped list; every change saves immediately) ----------
 
 const setDialog = $<HTMLDialogElement>("#settings-dialog");
-let appInfo: AppInfo = { version: "", totalMemMb: 8192, systemLocale: "en" };
+let appInfo: AppInfo = { version: "", totalMemMb: 8192, systemLocale: "en", packaged: false };
 
 function fmtGb(mb: number): string {
   const n = Intl.NumberFormat(tLocale(), { maximumFractionDigits: 1 }).format(mb / 1024);
@@ -612,20 +622,33 @@ $("#d-play").onclick = async () => {
 
 // ---------- Tabs ----------
 
-let activeTab: "log" | "mods" = "log";
+type ContentType = "mod" | "resourcepack" | "shader";
+const CONTENT_TYPES: ContentType[] = ["mod", "resourcepack", "shader"];
+const CONTENT_DIRS: Record<ContentType, string> = { mod: "mods", resourcepack: "resourcepacks", shader: "shaderpacks" };
+let activeTab: "log" | ContentType = "log";
+
+function showTab(tab: "log" | ContentType) {
+  const switching = tab !== activeTab;
+  activeTab = tab;
+  document.querySelectorAll<HTMLElement>(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tab));
+  $("#tab-log").classList.toggle("hidden", tab !== "log");
+  $("#tab-mods").classList.toggle("hidden", tab === "log");
+  if (tab !== "log") {
+    if (switching || mods.type !== tab) {
+      mods.type = tab;
+      resetMods(false);
+    }
+    loadMods();
+  }
+}
 document.querySelectorAll<HTMLButtonElement>(".tab").forEach((tab) => {
-  tab.onclick = () => {
-    activeTab = tab.dataset.tab as "log" | "mods";
-    document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === tab));
-    $("#tab-log").classList.toggle("hidden", activeTab !== "log");
-    $("#tab-mods").classList.toggle("hidden", activeTab !== "mods");
-    if (activeTab === "mods") loadMods();
-  };
+  tab.onclick = () => showTab(tab.dataset.tab as "log" | ContentType);
 });
 
-// ---------- Mods ----------
+// ---------- Content: mods, resource packs, shaders ----------
 
 const mods = {
+  type: "mod" as ContentType,
   view: "installed" as "installed" | "browse",
   loaded: false,
   installed: [] as InstalledMod[],
@@ -639,13 +662,14 @@ const mods = {
   error: "",
 };
 
-function resetMods() {
+/** Clears loaded content. `all` also forgets the per-tab counts (used when switching instance). */
+function resetMods(all = true) {
   Object.assign(mods, {
-    loaded: false, installed: [], installedProjects: new Set(), updates: {}, hits: [], total: 0, error: "",
+    loaded: false, installed: [], installedProjects: new Set(), updates: {}, hits: [], total: 0, error: "", view: mods.view,
   });
   mods.busy.clear();
   ($("#mod-search") as HTMLInputElement).value = "";
-  $("#mods-count").textContent = "";
+  if (all) for (const t of CONTENT_TYPES) $(`#count-${t}`).textContent = "";
 }
 
 function errText(err: unknown): string {
@@ -669,14 +693,29 @@ function modIcon(url: string | null | undefined, title: string): HTMLElement {
   return el("div", "mod-icon", title.charAt(0).toUpperCase());
 }
 
+/** Counts on all three content tabs. */
+async function refreshCounts() {
+  const inst = current();
+  if (!inst) return;
+  const lists = await Promise.all(CONTENT_TYPES.map((t) => bridge.listContent(inst.id, t).catch(() => [])));
+  if (inst.id !== state.selected) return;
+  CONTENT_TYPES.forEach((t, i) => ($(`#count-${t}`).textContent = lists[i].length ? String(lists[i].length) : ""));
+}
+
 async function refreshInstalled() {
   const inst = current();
   if (!inst) return;
-  const [list, projects] = await Promise.all([bridge.listMods(inst.id), bridge.installedProjects(inst.id)]);
-  if (inst.id !== state.selected) return;
+  const type = mods.type;
+  const [list, projects] = await Promise.all([bridge.listContent(inst.id, type), bridge.installedProjects(inst.id, type)]);
+  if (inst.id !== state.selected || type !== mods.type) return;
   mods.installed = list;
   mods.installedProjects = new Set(projects);
-  $("#mods-count").textContent = list.length ? String(list.length) : "";
+  $(`#count-${type}`).textContent = list.length ? String(list.length) : "";
+}
+
+/** Mods and shaders need a loader; resource packs work on any instance. */
+function contentBlocked(inst: UiInstance): boolean {
+  return inst.loader === "vanilla" && mods.type !== "resourcepack";
 }
 
 async function loadMods() {
@@ -684,29 +723,30 @@ async function loadMods() {
   if (!inst) return;
   if (!mods.loaded) {
     mods.loaded = true;
-    // Vanilla instances can't run mods: go straight to the explanation.
-    if (inst.loader === "vanilla") mods.view = "installed";
+    if (contentBlocked(inst)) mods.view = "installed";
     await refreshInstalled().catch((e) => (mods.error = errText(e)));
     if (mods.view === "browse") await runSearch(true);
   }
   renderMods();
+  renderShaderBanner();
 }
 
 async function runSearch(fresh: boolean) {
   const inst = current();
-  if (!inst || inst.loader === "vanilla") return;
+  if (!inst || contentBlocked(inst)) return;
   const seq = ++mods.searchSeq;
+  const type = mods.type;
   mods.searching = true;
   mods.error = "";
   if (fresh) mods.hits = [];
   renderMods();
   try {
-    const res = await bridge.searchMods(inst.id, {
+    const res = await bridge.searchContent(inst.id, type, {
       query: ($("#mod-search") as HTMLInputElement).value.trim(),
       sort: ($("#mod-sort") as HTMLSelectElement).value,
       offset: fresh ? 0 : mods.hits.length,
     });
-    if (seq !== mods.searchSeq) return;
+    if (seq !== mods.searchSeq || type !== mods.type) return;
     mods.hits = fresh ? res.hits : [...mods.hits, ...res.hits];
     mods.total = res.total_hits;
   } catch (err) {
@@ -719,16 +759,51 @@ async function runSearch(fresh: boolean) {
   }
 }
 
+/** Shaders need Iris/Oculus: offer to install it when it's missing. */
+let shaderBannerSeq = 0;
+async function renderShaderBanner() {
+  const banner = $("#shader-banner");
+  const inst = current();
+  if (!inst || mods.type !== "shader" || inst.loader === "vanilla") {
+    banner.classList.add("hidden");
+    return;
+  }
+  const seq = ++shaderBannerSeq;
+  const status = await bridge.shaderLoader(inst.id).catch(() => null);
+  if (seq !== shaderBannerSeq || mods.type !== "shader" || !status?.slug) return;
+  banner.classList.toggle("hidden", status.installed);
+  if (status.installed) return;
+  $("#shader-banner-text").textContent = t("shaders.needLoader", { name: status.name! });
+  const btn = $<HTMLButtonElement>("#shader-banner-btn");
+  btn.textContent = t("shaders.installLoader", { name: status.name! });
+  btn.disabled = false;
+  btn.onclick = async () => {
+    btn.disabled = true;
+    btn.textContent = t("mods.installing");
+    try {
+      const titles = await bridge.installContent(inst.id, "mod", status.slug!);
+      appendLog(inst.id, t("mods.installedWith", { a: titles[0], b: titles.slice(1).join(", ") || "—" }));
+      await refreshCounts();
+    } catch (err) {
+      mods.error = errText(err);
+      renderMods();
+    }
+    renderShaderBanner();
+  };
+}
+
 function renderMods() {
   const inst = current();
   if (!inst) return;
+  const type = mods.type;
   const browse = mods.view === "browse";
   document.querySelectorAll<HTMLButtonElement>("[data-modview]").forEach((b) =>
     b.classList.toggle("active", b.dataset.modview === mods.view),
   );
-  const vanilla = inst.loader === "vanilla";
-  $("#mod-search").classList.toggle("hidden", !browse || vanilla);
-  $("#mod-sort").classList.toggle("hidden", !browse || vanilla);
+  const blocked = contentBlocked(inst);
+  $<HTMLInputElement>("#mod-search").placeholder = t(`search.${type}`);
+  $("#mod-search").classList.toggle("hidden", !browse || blocked);
+  $("#mod-sort").classList.toggle("hidden", !browse || blocked);
   $("#mod-updates").classList.toggle("hidden", browse || !mods.installed.some((m) => m.meta));
   $("#mod-folder").classList.toggle("hidden", browse);
 
@@ -738,16 +813,18 @@ function renderMods() {
   $("#mod-more").classList.add("hidden");
 
   if (mods.error) note.textContent = mods.error;
-  else if (vanilla) note.textContent = t("mods.vanillaNote");
+  else if (blocked) note.textContent = t(type === "shader" ? "shaders.vanillaNote" : "mods.vanillaNote");
   else if (browse) {
     note.textContent = mods.searching && !mods.hits.length
       ? t("mods.searching")
-      : t("mods.count", { n: compact(mods.total), loader: loaderName(inst.loader), mc: inst.mcVersion });
+      : t(`count.${type}`, { n: compact(mods.total), loader: loaderName(inst.loader), mc: inst.mcVersion });
+  } else if (!mods.installed.length) {
+    note.textContent = t(`none.${type}`);
   } else {
-    note.textContent = mods.installed.length ? "" : t("mods.none");
+    note.textContent = type === "mod" ? "" : t(`hint.${type}`); // where to turn packs/shaders on in-game
   }
 
-  if (browse && !vanilla) {
+  if (browse && !blocked) {
     for (const hit of mods.hits) list.append(renderHit(inst, hit));
     const more = $<HTMLButtonElement>("#mod-more");
     more.classList.toggle("hidden", mods.hits.length >= mods.total || mods.hits.length === 0);
@@ -759,6 +836,7 @@ function renderMods() {
 }
 
 function renderHit(inst: UiInstance, hit: ModHit): HTMLElement {
+  const type = mods.type;
   const li = el("li", "mod");
   const body = el("div", "mod-body");
   const title = el("div", "mod-title", hit.title);
@@ -778,7 +856,7 @@ function renderHit(inst: UiInstance, hit: ModHit): HTMLElement {
     mods.busy.add(hit.project_id);
     renderMods();
     try {
-      const titles = await bridge.installMod(inst.id, hit.project_id);
+      const titles = await bridge.installContent(inst.id, type, hit.project_id);
       if (titles.length > 1) appendLog(inst.id, t("mods.installedWith", { a: titles[0], b: titles.slice(1).join(", ") }));
       await refreshInstalled();
     } catch (err) {
@@ -795,8 +873,9 @@ function renderHit(inst: UiInstance, hit: ModHit): HTMLElement {
 }
 
 function renderInstalled(inst: UiInstance, mod: InstalledMod): HTMLElement {
+  const type = mods.type;
   const li = el("li", mod.enabled ? "mod" : "mod disabled");
-  const name = mod.meta?.title ?? mod.filename.replace(/\.jar$/, "");
+  const name = mod.meta?.title ?? mod.filename.replace(/\.(jar|zip)$/i, "");
   const body = el("div", "mod-body");
   const title = el("div", "mod-title", name);
   if (mod.meta?.dependency) title.append(el("span", "tag", t("mods.tagDep")));
@@ -813,7 +892,7 @@ function renderInstalled(inst: UiInstance, mod: InstalledMod): HTMLElement {
     const up = el("button", "btn btn-small btn-primary", busy ? t("mods.updating") : t("mods.updateTo", { v: update })) as HTMLButtonElement;
     up.disabled = busy;
     up.onclick = () => modOp(mod.filename, async () => {
-      await bridge.updateMod(inst.id, mod.filename);
+      await bridge.updateContent(inst.id, type, mod.filename);
       delete mods.updates[mod.filename];
     });
     actions.append(up);
@@ -826,15 +905,15 @@ function renderInstalled(inst: UiInstance, mod: InstalledMod): HTMLElement {
   box.checked = mod.enabled;
   box.disabled = busy || !!inst.running;
   box.setAttribute("aria-label", t("mods.enabledAria", { name }));
-  box.onchange = () => modOp(mod.filename, () => bridge.setModEnabled(inst.id, mod.filename, box.checked));
+  box.onchange = () => modOp(mod.filename, () => bridge.setContentEnabled(inst.id, type, mod.filename, box.checked));
   sw.append(box, el("span"));
 
   const rm = el("button", "btn btn-small btn-ghost danger", t("mods.remove")) as HTMLButtonElement;
   rm.disabled = busy || !!inst.running;
   rm.onclick = async () => {
-    const sure = await askConfirm({ title: t("confirm.removeModTitle", { name }), text: t("confirm.removeModText"), ok: t("confirm.remove"), danger: true });
+    const sure = await askConfirm({ title: t("confirm.removeModTitle", { name }), text: t(`confirm.removeText.${type}`), ok: t("confirm.remove"), danger: true });
     if (!sure) return;
-    modOp(mod.filename, () => bridge.removeMod(inst.id, mod.filename));
+    modOp(mod.filename, () => bridge.removeContent(inst.id, type, mod.filename));
   };
   actions.append(sw, rm);
   li.append(modIcon(mod.meta?.iconUrl, name), body, actions);
@@ -853,6 +932,7 @@ async function modOp(key: string, fn: () => Promise<unknown>) {
   } finally {
     mods.busy.delete(key);
     renderMods();
+    if (mods.type === "mod") renderShaderBanner();
   }
 }
 
@@ -876,7 +956,7 @@ $("#mod-search").addEventListener("input", () => {
 });
 $("#mod-sort").addEventListener("change", () => runSearch(true));
 $("#mod-more").onclick = () => runSearch(false);
-$("#mod-folder").onclick = () => current() && bridge.openFolder(current()!.id, "mods");
+$("#mod-folder").onclick = () => current() && bridge.openFolder(current()!.id, CONTENT_DIRS[mods.type]);
 $("#mod-updates").onclick = async () => {
   const inst = current();
   if (!inst) return;
@@ -884,7 +964,7 @@ $("#mod-updates").onclick = async () => {
   btn.disabled = true;
   btn.textContent = t("mods.checking");
   try {
-    mods.updates = await bridge.checkModUpdates(inst.id);
+    mods.updates = await bridge.checkContentUpdates(inst.id, mods.type);
     const n = Object.keys(mods.updates).length;
     mods.error = "";
     renderMods();
@@ -897,6 +977,149 @@ $("#mod-updates").onclick = async () => {
     btn.textContent = t("mods.checkUpdates");
   }
 };
+
+// ---------- Modpacks ----------
+
+const packDialog = $<HTMLDialogElement>("#modpacks-dialog");
+const packs = { hits: [] as ModHit[], total: 0, searching: false, seq: 0, installing: null as string | null };
+
+async function packSearch(fresh: boolean) {
+  const seq = ++packs.seq;
+  packs.searching = true;
+  if (fresh) packs.hits = [];
+  renderPacks();
+  try {
+    const res = await bridge.searchModpacks({
+      query: $<HTMLInputElement>("#pack-search").value.trim(),
+      sort: $<HTMLSelectElement>("#pack-sort").value,
+      offset: fresh ? 0 : packs.hits.length,
+    });
+    if (seq !== packs.seq) return;
+    packs.hits = fresh ? res.hits : [...packs.hits, ...res.hits];
+    packs.total = res.total_hits;
+    $("#pack-note").textContent = "";
+  } catch (err) {
+    if (seq === packs.seq) $("#pack-note").textContent = errText(err);
+  } finally {
+    if (seq === packs.seq) {
+      packs.searching = false;
+      renderPacks();
+    }
+  }
+}
+
+function renderPacks() {
+  const list = $("#pack-list");
+  list.replaceChildren(
+    ...packs.hits.map((hit) => {
+      const li = el("li", "mod");
+      const body = el("div", "mod-body");
+      const title = el("div", "mod-title", hit.title);
+      title.append(el("span", "by", t("mods.by", { author: hit.author })));
+      body.append(
+        title,
+        el("div", "mod-desc", hit.description),
+        el("div", "mod-sub", t("mods.stats", { n: compact(hit.downloads), date: new Date(hit.date_modified).toLocaleDateString(tLocale()) })),
+      );
+      const btn = el("button", "btn btn-primary btn-small", packs.installing === hit.project_id ? t("mods.installing") : t("mods.install")) as HTMLButtonElement;
+      btn.disabled = !!packs.installing;
+      btn.onclick = () => packInstall(hit.project_id, () => bridge.installModpack(hit.project_id));
+      const actions = el("div", "mod-actions");
+      actions.append(btn);
+      li.append(modIcon(hit.icon_url, hit.title), body, actions);
+      return li;
+    }),
+  );
+  if (packs.searching && !packs.hits.length) $("#pack-note").textContent = t("mods.searching");
+  const more = $<HTMLButtonElement>("#pack-more");
+  more.classList.toggle("hidden", packs.hits.length >= packs.total || packs.hits.length === 0);
+  more.disabled = packs.searching;
+  $<HTMLButtonElement>("#pack-import").disabled = !!packs.installing;
+}
+
+async function packInstall(key: string, run: () => Promise<UiInstance | null>) {
+  packs.installing = key;
+  $("#pack-progress-wrap").classList.remove("hidden");
+  $("#pack-stage").textContent = t("packs.starting");
+  $("#pack-bar").style.width = "0%";
+  renderPacks();
+  try {
+    const inst = await run();
+    if (inst) {
+      resetMods();
+      state.selected = inst.id;
+      await refresh();
+      packDialog.close();
+      appendLog(inst.id, t("packs.done", { name: inst.name }));
+      renderDetail();
+    }
+  } catch (err) {
+    $("#pack-note").textContent = t("packs.failed", { err: errText(err) });
+  } finally {
+    packs.installing = null;
+    $("#pack-progress-wrap").classList.add("hidden");
+    renderPacks();
+  }
+}
+
+bridge.onModpackProgress((p) => {
+  $("#pack-stage").textContent = `${stageText(p.stage)}${p.total > 1 ? ` (${p.done}/${p.total})` : ""}`;
+  $("#pack-bar").style.width = p.total ? `${(100 * p.done) / p.total}%` : "0%";
+});
+
+$("#open-modpacks").onclick = () => {
+  packDialog.showModal();
+  if (!packs.hits.length) packSearch(true);
+};
+$("#pack-close").onclick = () => !packs.installing && packDialog.close();
+packDialog.addEventListener("cancel", (e) => {
+  if (packs.installing) e.preventDefault(); // stay open until the install finishes
+});
+let packTimer: number | undefined;
+$("#pack-search").addEventListener("input", () => {
+  clearTimeout(packTimer);
+  packTimer = window.setTimeout(() => packSearch(true), 300);
+});
+$("#pack-sort").addEventListener("change", () => packSearch(true));
+$("#pack-more").onclick = () => packSearch(false);
+$("#pack-import").onclick = () => packInstall("import", () => bridge.importModpack());
+
+// ---------- Patch notes / What's new ----------
+
+const notesDialog = $<HTMLDialogElement>("#notes-dialog");
+
+function showNotes(entries: ChangelogEntry[], title: string) {
+  $("#notes-title").textContent = title;
+  $("#notes-list").replaceChildren(
+    ...entries.map((e) => {
+      const sec = el("section", "notes-entry");
+      const head = el("div", "notes-head");
+      head.append(el("span", "notes-version", `v${e.version}`), el("span", "notes-date", new Date(e.date).toLocaleDateString(tLocale())));
+      const ul = el("ul");
+      for (const line of e.notes[LANG] ?? e.notes.en) ul.append(el("li", "", line));
+      sec.append(head, ul);
+      return sec;
+    }),
+  );
+  notesDialog.showModal();
+}
+
+/** After an update, show what changed since the last version the user saw. */
+async function maybeShowWhatsNew() {
+  const v = appInfo.version;
+  const seen = state.settings?.lastSeenVersion;
+  // Running from source reports Electron's version, not the launcher's: don't record it.
+  if (!appInfo.packaged || !v || seen === v) return;
+  // New install (nothing seen, nothing set up yet): just remember the version.
+  const isUpdate = !!seen || state.instances.length > 0;
+  const entries = CHANGELOG.filter((e) => compareVersions(e.version, v) <= 0 && (!seen || compareVersions(e.version, seen) > 0));
+  await saveSetting({ lastSeenVersion: v });
+  if (isUpdate && entries.length && CHANGELOG.some((e) => e.version === v)) {
+    showNotes(entries.slice(0, 3), t("notes.whatsNew", { v }));
+  }
+}
+
+$("#set-patch-notes").onclick = () => showNotes(CHANGELOG, t("set.patchNotes"));
 
 // ---------- Events from main ----------
 
@@ -1202,4 +1425,6 @@ document.getElementById("accounts-dialog")!.addEventListener("close", () => {
   accounts = await bridge.listAccounts().catch(() => []);
   showNickname();
   await refresh();
+  refreshCounts();
+  maybeShowWhatsNew();
 })();

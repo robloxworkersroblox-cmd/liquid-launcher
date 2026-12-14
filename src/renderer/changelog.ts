@@ -1,0 +1,105 @@
+// Patch notes shown in "What's new" (after an update) and Settings → Patch notes.
+// Plain browser script loaded before renderer.js. Newest version first.
+// When releasing: add an entry here, then use the English lines for the GitHub release notes.
+
+interface ChangelogEntry {
+  version: string;
+  date: string; // YYYY-MM-DD
+  notes: Record<string, string[]>; // language code -> lines
+}
+
+const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "0.5.0",
+    date: "2026-12-14",
+    notes: {
+      en: [
+        "Modpacks: browse Modrinth modpacks and install one as a ready-to-play instance, or import a .mrpack file",
+        "Resource packs and Shaders tabs next to Mods, with search, one-click install, updates and on/off switches",
+        "Shaders tab offers to install Iris (or Oculus on Forge) when it's missing",
+        "Patch notes: see what changed in Settings, and a \"What's new\" window after each update",
+        "The update popup now shows what's new before you install",
+      ],
+      ru: [
+        "Модпаки: каталог модпаков Modrinth — установка в виде готовой сборки или импорт файла .mrpack",
+        "Вкладки «Ресурспаки» и «Шейдеры» рядом с модами: поиск, установка в один клик, обновления и переключатели",
+        "Во вкладке шейдеров лаунчер предложит установить Iris (или Oculus для Forge), если его нет",
+        "Список изменений в настройках и окно «Что нового» после каждого обновления",
+        "Окно обновления теперь показывает, что нового, ещё до установки",
+      ],
+    },
+  },
+  {
+    version: "0.4.0",
+    date: "2026-12-14",
+    notes: {
+      en: [
+        "Fixed: text fields (like an instance's name) sometimes stopped taking typing until the window was reloaded",
+        "New Settings: language, snapshots, minimize while playing, memory slider, Java picker, accounts, check for updates",
+        "Interface in English and Russian",
+        "Press and hold a button: the glass lifts into a glowing lens that follows your cursor",
+        "Delete, Remove and Sign out ask in a glass dialog inside the launcher",
+      ],
+      ru: [
+        "Исправлено: поля ввода (например, название сборки) иногда переставали принимать текст до перезагрузки окна",
+        "Новые настройки: язык, снапшоты, сворачивание во время игры, ползунок памяти, выбор Java, аккаунты, проверка обновлений",
+        "Интерфейс на английском и русском",
+        "Зажмите кнопку — стекло поднимается в светящуюся линзу, которая следует за курсором",
+        "Удаление и выход из аккаунта подтверждаются в стеклянном окне внутри лаунчера",
+      ],
+    },
+  },
+  {
+    version: "0.3.3",
+    date: "2026-12-14",
+    notes: {
+      en: ["Clearer Microsoft sign-in: no developer setup or web addresses shown to players"],
+      ru: ["Понятнее вход через Microsoft: игрокам больше не показываются настройки для разработчика и веб-адреса"],
+    },
+  },
+  {
+    version: "0.3.2",
+    date: "2026-12-14",
+    notes: {
+      en: ["Softer, deeper, clickier glass buttons with a light ripple and spring-back"],
+      ru: ["Более мягкие, объёмные и «кликабельные» стеклянные кнопки с волной света и пружинящим возвратом"],
+    },
+  },
+  {
+    version: "0.3.1",
+    date: "2026-12-14",
+    notes: {
+      en: ["iOS-style Liquid Glass buttons, segmented tabs and switches"],
+      ru: ["Кнопки, вкладки и переключатели в стиле iOS Liquid Glass"],
+    },
+  },
+  {
+    version: "0.3.0",
+    date: "2026-12-14",
+    notes: {
+      en: [
+        "First public release",
+        "Install and play any Minecraft: Java Edition version, with Mojang's Java downloaded automatically",
+        "Instances with Fabric, Quilt, Forge or NeoForge, and a Modrinth mod browser",
+        "Offline nickname or Microsoft account, and automatic launcher updates",
+      ],
+      ru: [
+        "Первый публичный выпуск",
+        "Установка и запуск любой версии Minecraft: Java Edition, Java от Mojang скачивается автоматически",
+        "Сборки с Fabric, Quilt, Forge или NeoForge и каталог модов Modrinth",
+        "Офлайн-никнейм или аккаунт Microsoft и автоматические обновления лаунчера",
+      ],
+    },
+  },
+];
+
+/** Compares "1.2.3" style versions: negative if a < b. */
+function compareVersions(a: string, b: string): number {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+}

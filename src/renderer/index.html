@@ -27,6 +27,7 @@
       </div>
     </div>
     <button id="new-instance" class="btn btn-ghost wide" data-i18n="side.newInstance">+ New instance</button>
+    <button id="open-modpacks" class="btn btn-ghost wide" data-i18n="side.modpacks">Modpacks</button>
     <button id="open-settings" class="btn btn-ghost wide" data-i18n="side.settings">Settings</button>
   </aside>
 
@@ -60,7 +61,9 @@
 
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="log" role="tab"><span data-i18n="tabs.log">Game log</span></button>
-        <button class="tab" data-tab="mods" role="tab"><span data-i18n="tabs.mods">Mods</span> <span id="mods-count" class="count"></span></button>
+        <button class="tab" data-tab="mod" role="tab"><span data-i18n="tabs.mods">Mods</span> <span id="count-mod" class="count"></span></button>
+        <button class="tab" data-tab="resourcepack" role="tab"><span data-i18n="tabs.resourcepacks">Resource packs</span> <span id="count-resourcepack" class="count"></span></button>
+        <button class="tab" data-tab="shader" role="tab"><span data-i18n="tabs.shaders">Shaders</span> <span id="count-shader" class="count"></span></button>
       </nav>
 
       <div id="tab-log" class="tab-panel">
@@ -77,7 +80,7 @@
             <button class="pill active" data-modview="installed" data-i18n="mods.installed">Installed</button>
             <button class="pill" data-modview="browse" data-i18n="mods.browse">Browse Modrinth</button>
           </div>
-          <input id="mod-search" type="search" class="grow" data-i18n-placeholder="mods.search" />
+          <input id="mod-search" type="search" class="grow" />
           <select id="mod-sort" data-i18n-title="mods.sort">
             <option value="relevance" data-i18n="sort.relevance">Relevance</option>
             <option value="downloads" data-i18n="sort.downloads">Downloads</option>
@@ -86,7 +89,11 @@
             <option value="newest" data-i18n="sort.newest">Newest</option>
           </select>
           <button id="mod-updates" class="btn btn-ghost" data-i18n="mods.checkUpdates">Check for updates</button>
-          <button id="mod-folder" class="btn btn-ghost" data-i18n="mods.folder">Mods folder</button>
+          <button id="mod-folder" class="btn btn-ghost" data-i18n="content.folder">Open folder</button>
+        </div>
+        <div id="shader-banner" class="shader-banner hidden">
+          <span id="shader-banner-text"></span>
+          <button type="button" id="shader-banner-btn" class="btn btn-small btn-primary"></button>
         </div>
         <p id="mods-note" class="note"></p>
         <ul id="mod-list" class="mod-list"></ul>
@@ -205,6 +212,10 @@
             </div>
           </div>
           <div class="set-row">
+            <span class="set-label" data-i18n="set.patchNotes">Patch notes</span>
+            <button type="button" id="set-patch-notes" class="btn btn-small" data-i18n="set.open">Open</button>
+          </div>
+          <div class="set-row">
             <span class="set-label" data-i18n="set.dataFolder">Launcher folder</span>
             <button type="button" id="set-open-folder" class="btn btn-small" data-i18n="set.open">Open</button>
           </div>
@@ -256,6 +267,49 @@
     </form>
   </dialog>
 
+  <!-- Modpacks: browse Modrinth packs or import a .mrpack; each becomes a new instance -->
+  <dialog id="modpacks-dialog" aria-labelledby="modpacks-title">
+    <div class="modpacks-body">
+      <div class="modpacks-head">
+        <h2 id="modpacks-title" data-i18n="packs.title">Modpacks</h2>
+        <button type="button" id="pack-import" class="btn btn-small" data-i18n="packs.import">Import .mrpack</button>
+      </div>
+      <div class="mods-toolbar">
+        <input id="pack-search" type="search" class="grow" data-i18n-placeholder="packs.search" />
+        <select id="pack-sort">
+          <option value="relevance" data-i18n="sort.relevance">Relevance</option>
+          <option value="downloads" data-i18n="sort.downloads">Downloads</option>
+          <option value="follows" data-i18n="sort.follows">Follows</option>
+          <option value="updated" data-i18n="sort.updated">Recently updated</option>
+          <option value="newest" data-i18n="sort.newest">Newest</option>
+        </select>
+      </div>
+      <div id="pack-progress-wrap" class="pack-progress hidden">
+        <div id="pack-stage" class="stage"></div>
+        <div class="progress"><div id="pack-bar" class="bar"></div></div>
+      </div>
+      <p id="pack-note" class="note"></p>
+      <ul id="pack-list" class="mod-list"></ul>
+      <div class="dialog-actions">
+        <button type="button" id="pack-more" class="btn btn-ghost hidden" data-i18n="mods.more">Load more</button>
+        <span class="grow"></span>
+        <button type="button" id="pack-close" class="btn btn-primary" data-i18n="common.done">Done</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Patch notes / What's new -->
+  <dialog id="notes-dialog" aria-labelledby="notes-title">
+    <div class="notes-body">
+      <img class="update-icon" src="logo.svg" alt="" />
+      <h2 id="notes-title"></h2>
+      <div id="notes-list" class="notes-list"></div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-primary" data-close data-i18n="common.done">Done</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Confirm (replaces native confirm(): those leave text fields unable to take typing in Electron) -->
   <dialog id="confirm-dialog" aria-labelledby="confirm-title">
     <div class="confirm-body">
@@ -285,6 +339,7 @@
   </dialog>
 
   <script src="i18n.js"></script>
+  <script src="changelog.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

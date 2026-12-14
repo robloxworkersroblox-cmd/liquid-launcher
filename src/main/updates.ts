@@ -32,8 +32,15 @@ function notesText(info: UpdateInfo): string | undefined {
   const n = info.releaseNotes;
   if (!n) return undefined;
   const raw = typeof n === "string" ? n : n.map((x) => x.note ?? "").join("\n");
-  // Release notes may be HTML; show them as plain text.
-  return raw.replace(/<[^>]+>/g, "").trim().slice(0, 600) || undefined;
+  // GitHub sends release notes as HTML: keep list items as "•" lines, drop the rest of the markup.
+  const text = raw
+    .replace(/<li[^>]*>/gi, "• ")
+    .replace(/<\/(li|p|h\d)>|<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return text.slice(0, 900) || undefined;
 }
 
 export function initUpdates() {

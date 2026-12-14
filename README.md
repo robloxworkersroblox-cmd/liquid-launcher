@@ -10,6 +10,9 @@ The source is published so you can see exactly what the launcher does. It is **n
 - Installs any release or snapshot from Mojang's version manifest (client jar, libraries, natives, assets, log config), verifying SHA-1 hashes.
 - Downloads Mojang's own bundled Java runtime for each game version automatically. You can override it per instance or globally.
 - Instances: each has its own game folder (worlds, mods, config), memory, JVM args and window size.
+- Modpacks: browse Modrinth modpacks and install one as a ready-to-play instance, or import a `.mrpack` file.
+- Resource packs and Shaders tabs (Shaders offers to install Iris/Oculus).
+- Patch notes: "What's new" after updates and a full list in Settings (edit `src/renderer/changelog.ts` for each release).
 - Mods tab: browse and search Modrinth filtered to the instance's loader and game version, one-click install with required dependencies, enable/disable, remove, and update checks. Mods added by hand to the `mods` folder show up too.
 - Mod loaders: **Fabric** and **Quilt** (via their meta APIs), **Forge** and **NeoForge** (runs the official installer headlessly; Forge 1.12.2 and older are unpacked directly).
 

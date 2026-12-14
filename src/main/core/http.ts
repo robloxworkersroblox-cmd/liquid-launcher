@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 
-const USER_AGENT = "LiquidLauncher/0.1";
+const USER_AGENT = "LiquidLauncher/0.5";
 
 export async function fetchJson<T = any>(url: string): Promise<T> {
   const res = await fetch(url, { headers: { "User-Agent": USER_AGENT } });

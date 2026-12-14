@@ -8,7 +8,8 @@ import { Instance, InstanceInput, LoaderType, Settings, Store } from "./core/ins
 import { getManifest } from "./core/versions";
 import { launchInstance, offlineAccount } from "./core/launch";
 import { listLoaderVersions } from "./loaders";
-import { ModManager, SearchParams } from "./modrinth";
+import { CONTENT_TYPES, contentDirName, ContentManager, ContentType, SearchParams } from "./modrinth";
+import { ModpackInstaller, searchModpacks } from "./modpacks";
 import { AccountStore } from "./auth";
 import { checkForUpdates, checkNow, initUpdates } from "./updates";
 import { MS_CLIENT_ID } from "./config";
@@ -16,7 +17,8 @@ import { MS_CLIENT_ID } from "./config";
 const paths = new Paths(path.join(app.getPath("appData"), ".blocklauncher")); // folder name kept so existing instances and worlds stay
 paths.ensure();
 const store = new Store(paths);
-const mods = new ModManager(paths);
+const content = new ContentManager(paths);
+const modpacks = new ModpackInstaller(paths, store, content);
 const accounts = new AccountStore(paths);
 initUpdates();
 let updateChecked = false;
@@ -82,20 +84,43 @@ ipcMain.handle("instances:delete", (_e, id: string) => {
 });
 ipcMain.handle("instances:openFolder", (_e, id: string, sub?: string) => {
   store.get(id); // validate
-  const dir = sub === "mods" ? path.join(paths.instanceGameDir(id), "mods") : paths.instanceGameDir(id);
+  const sub_ = CONTENT_TYPES.map(contentDirName).find((d) => d === sub); // "mods" | "resourcepacks" | "shaderpacks"
+  const dir = sub_ ? path.join(paths.instanceGameDir(id), sub_) : paths.instanceGameDir(id);
   fs.mkdirSync(dir, { recursive: true });
   return shell.openPath(dir);
 });
 
-const modLog = (id: string) => (line: string) => send("game:log", { id, line: `[mods] ${line}` });
-ipcMain.handle("mods:search", (_e, id: string, params: SearchParams) => mods.searchFor(store.get(id), params));
-ipcMain.handle("mods:list", (_e, id: string) => mods.list(store.get(id)));
-ipcMain.handle("mods:installedProjects", (_e, id: string) => mods.installedProjects(store.get(id)));
-ipcMain.handle("mods:install", (_e, id: string, projectId: string) => mods.install(store.get(id), projectId, modLog(id)));
-ipcMain.handle("mods:setEnabled", (_e, id: string, file: string, on: boolean) => mods.setEnabled(store.get(id), file, on));
-ipcMain.handle("mods:remove", (_e, id: string, file: string) => mods.remove(store.get(id), file));
-ipcMain.handle("mods:checkUpdates", (_e, id: string) => mods.checkUpdates(store.get(id)));
-ipcMain.handle("mods:update", (_e, id: string, file: string) => mods.update(store.get(id), file, modLog(id)));
+const contentLog = (id: string) => (line: string) => send("game:log", { id, line: `[content] ${line}` });
+function contentType(t: unknown): ContentType {
+  if (!CONTENT_TYPES.includes(t as ContentType)) throw new Error("Unknown content type");
+  return t as ContentType;
+}
+ipcMain.handle("content:search", (_e, id: string, type: string, params: SearchParams) => content.search(store.get(id), contentType(type), params));
+ipcMain.handle("content:list", (_e, id: string, type: string) => content.list(store.get(id), contentType(type)));
+ipcMain.handle("content:installedProjects", (_e, id: string, type: string) => content.installedProjects(store.get(id), contentType(type)));
+ipcMain.handle("content:install", (_e, id: string, type: string, projectId: string) =>
+  content.install(store.get(id), contentType(type), projectId, contentLog(id)),
+);
+ipcMain.handle("content:setEnabled", (_e, id: string, type: string, file: string, on: boolean) =>
+  content.setEnabled(store.get(id), contentType(type), file, on),
+);
+ipcMain.handle("content:remove", (_e, id: string, type: string, file: string) => content.remove(store.get(id), contentType(type), file));
+ipcMain.handle("content:checkUpdates", (_e, id: string, type: string) => content.checkUpdates(store.get(id), contentType(type)));
+ipcMain.handle("content:update", (_e, id: string, type: string, file: string) =>
+  content.update(store.get(id), contentType(type), file, contentLog(id)),
+);
+ipcMain.handle("content:shaderLoader", (_e, id: string) => content.shaderLoader(store.get(id)));
+
+// Modpacks become new instances. Progress goes to the Modpacks window.
+const packProgress = (stage: string, done: number, total: number) => send("modpack:progress", { stage, done, total });
+ipcMain.handle("modpacks:search", (_e, params: SearchParams) => searchModpacks(params));
+ipcMain.handle("modpacks:install", (_e, projectId: string) => modpacks.installFromProject(projectId, packProgress));
+ipcMain.handle("modpacks:import", async () => {
+  const opts: Electron.OpenDialogOptions = { properties: ["openFile"], filters: [{ name: "Modrinth modpack", extensions: ["mrpack"] }] };
+  const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+  if (res.canceled || !res.filePaths[0]) return null;
+  return modpacks.installFromFile(res.filePaths[0], {}, packProgress);
+});
 
 /** The built-in client ID wins; the settings field is only a developer override when running from source. */
 function msClientId(): string {
@@ -109,6 +134,7 @@ ipcMain.handle("app:info", () => ({
   version: app.getVersion(),
   totalMemMb: Math.floor(os.totalmem() / 1024 / 1024),
   systemLocale: app.getLocale(),
+  packaged: app.isPackaged,
 }));
 ipcMain.handle("app:pickJava", async () => {
   const opts: Electron.OpenDialogOptions = {
