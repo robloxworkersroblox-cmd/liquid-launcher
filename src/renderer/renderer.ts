@@ -181,7 +181,8 @@ interface Api {
   onUpdate(cb: (e: UpdateEvent) => void): void;
   getSettings(): Promise<UiSettings>;
   saveSettings(patch: Partial<UiSettings>): Promise<UiSettings>;
-  launch(id: string, serverId?: string): Promise<void>;
+  launch(id: string, serverId?: string, safe?: boolean): Promise<void>;
+  copyInstance(id: string, withWorlds: boolean): Promise<UiInstance>;
   listServers(): Promise<SavedServer[]>;
   saveServer(server: Partial<SavedServer> & { name: string; address: string }): Promise<SavedServer>;
   removeServer(id: string): Promise<void>;
@@ -285,7 +286,12 @@ const state = {
 // Native confirm() is avoided on purpose: in Electron it can leave text fields unable to
 // take typing until the window is reloaded.
 
-function askConfirm(opts: { title: string; text: string; ok: string; danger?: boolean }): Promise<boolean> {
+/** Whether the optional checkbox of the last askConfirm was ticked. */
+let confirmChecked = false;
+function askConfirm(opts: { title: string; text: string; ok: string; danger?: boolean; check?: string }): Promise<boolean> {
+  $("#confirm-check-row").classList.toggle("hidden", !opts.check);
+  $("#confirm-check-text").textContent = opts.check ?? "";
+  $<HTMLInputElement>("#confirm-check").checked = false;
   const dlg = document.getElementById("confirm-dialog") as HTMLDialogElement;
   const ok = document.getElementById("confirm-ok") as HTMLButtonElement;
   const cancel = document.getElementById("confirm-cancel") as HTMLButtonElement;
@@ -296,6 +302,7 @@ function askConfirm(opts: { title: string; text: string; ok: string; danger?: bo
   ok.classList.toggle("btn-primary", !opts.danger);
   return new Promise((resolve) => {
     const finish = (v: boolean) => {
+      confirmChecked = $<HTMLInputElement>("#confirm-check").checked;
       ok.onclick = cancel.onclick = null;
       dlg.oncancel = null;
       dlg.close();
@@ -370,6 +377,8 @@ function renderDetail() {
   play.disabled = busy && !inst.running;
   $<HTMLButtonElement>("#d-delete").disabled = !!inst.running || busy;
   $<HTMLButtonElement>("#d-boost").disabled = !!inst.running || busy;
+  $<HTMLButtonElement>("#d-safe").disabled = !!inst.running || busy;
+  $("#d-safe").classList.toggle("hidden", inst.loader === "vanilla");
 
   const p = state.progress.get(inst.id);
   $("#d-stage").textContent = inst.running ? t("stage.running") : p ? `${stageText(p.stage)}${p.total > 1 ? ` (${p.done}/${p.total})` : ""}` : t("stage.ready");
@@ -387,7 +396,13 @@ function render() {
 }
 
 function select(id: string) {
-  if (state.selected !== id) resetMods();
+  if (state.selected !== id) {
+    resetMods();
+    const d = $("#detail");
+    d.classList.remove("swap");
+    void d.offsetWidth; // restart the slide-in
+    d.classList.add("swap");
+  }
   state.selected = id;
   render();
   refreshCounts();
@@ -743,15 +758,15 @@ $("#d-delete").onclick = async () => {
   await refresh();
 };
 /** Starts an instance, optionally joining a saved server. Progress and errors show on its page. */
-async function startGame(id: string, serverId?: string) {
+async function startGame(id: string, serverId?: string, safe = false) {
   const inst = state.instances.find((i) => i.id === id);
   if (!inst || inst.running || state.busy.has(id)) return;
   state.busy.add(id);
   state.logs.set(id, []);
   renderDetail();
   try {
-    if (!(await preLaunchCheck(inst))) return;
-    await bridge.launch(id, serverId);
+    if (!safe && !(await preLaunchCheck(inst))) return;
+    await bridge.launch(id, serverId, safe);
   } catch (err) {
     const msg = String((err as Error).message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
     appendLog(id, t("launch.failed", { msg }));
@@ -2139,6 +2154,31 @@ $("#skin-get").onclick = async () => {
   }
 };
 $("#skin-name").addEventListener("keydown", (e) => (e as KeyboardEvent).key === "Enter" && $("#skin-get").click());
+
+// ---------- Safe mode and Copy ----------
+
+$("#d-safe").onclick = async () => {
+  const inst = current();
+  if (!inst) return;
+  if (await askConfirm({ title: t("safe.title"), text: t("safe.text"), ok: t("safe.ok") })) startGame(inst.id, undefined, true);
+};
+
+$("#d-copy").onclick = async () => {
+  const inst = current();
+  if (!inst) return;
+  const go = await askConfirm({ title: t("copy.title", { name: inst.name }), text: t("copy.text"), ok: t("copy.ok"), check: t("copy.worlds") });
+  if (!go) return;
+  try {
+    const copy = await bridge.copyInstance(inst.id, confirmChecked);
+    resetMods();
+    state.selected = copy.id;
+    await refresh();
+    refreshCounts();
+  } catch (err) {
+    appendLog(inst.id, t("file.failed", { msg: errText(err) }));
+    renderDetail();
+  }
+};
 
 // ---------- Performance boost ----------
 

@@ -1136,3 +1136,29 @@ html[data-bg="still"] body::before { animation: none; }
 }
 .dialog-x:hover { background: linear-gradient(180deg, rgba(255,255,255,.24), rgba(255,255,255,.08)); }
 .dialog-x:active { transform: scale(.9); }
+
+/* ---------- Safe mode / confirm checkbox ---------- */
+.play-row { position: relative; }
+.safe-btn { margin-left: auto; align-self: center; flex: none; }
+.confirm-check { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; margin: 0 0 8px; color: var(--text); }
+
+/* ---------- Smooth animations (iOS-style springs) ---------- */
+dialog[open] { animation: sheet-in 0.42s cubic-bezier(0.22, 1.25, 0.36, 1); }
+@keyframes sheet-in {
+  0% { opacity: 0; transform: translateY(18px) scale(0.94); filter: blur(4px); }
+  60% { opacity: 1; filter: blur(0); }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+dialog[open]::backdrop { animation: veil-in 0.3s ease-out; }
+@keyframes veil-in { from { opacity: 0; } to { opacity: 1; } }
+#detail.swap { animation: page-in 0.38s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes page-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+#tab-log:not(.hidden), #tab-mods:not(.hidden) { animation: tab-in 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes tab-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.instance-list li { transition: background 0.2s, border-color 0.2s, transform 0.25s cubic-bezier(0.22, 1.3, 0.36, 1); }
+.instance-list li:active { transform: scale(0.97); }
+.mod, .shot, .check-list li, .file-row { animation: item-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes item-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  dialog[open], dialog[open]::backdrop, #detail.swap, #tab-log, #tab-mods, .mod, .shot, .check-list li, .file-row { animation: none !important; }
+}

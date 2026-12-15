@@ -51,6 +51,7 @@
         </div>
         <div class="actions">
           <button id="d-boost" class="btn btn-ghost" data-i18n="detail.boost">🥔 Potato mode</button>
+          <button id="d-copy" class="btn btn-ghost" data-i18n="detail.copy">Copy</button>
           <button id="d-folder" class="btn btn-ghost" data-i18n="detail.folder">Open folder</button>
           <button id="d-edit" class="btn btn-ghost" data-i18n="detail.edit">Edit</button>
           <button id="d-delete" class="btn btn-ghost danger" data-i18n="detail.delete">Delete</button>
@@ -59,6 +60,7 @@
 
       <div class="play-row">
         <button id="d-play" class="btn btn-play">Play</button>
+        <button id="d-safe" class="btn btn-ghost btn-small safe-btn" data-i18n-title="safe.hint">🛟 <span data-i18n="safe.button">Safe mode</span></button>
         <div class="progress-wrap">
           <div id="d-stage" class="stage">Ready</div>
           <div class="progress"><div id="d-bar" class="bar"></div></div>
@@ -477,6 +479,7 @@
     <div class="confirm-body">
       <h2 id="confirm-title"></h2>
       <p id="confirm-text"></p>
+      <label id="confirm-check-row" class="check confirm-check hidden"><input type="checkbox" id="confirm-check" /> <span id="confirm-check-text"></span></label>
       <div class="confirm-actions">
         <button type="button" id="confirm-cancel" class="btn btn-ghost" data-i18n="common.cancel">Cancel</button>
         <button type="button" id="confirm-ok" class="btn btn-primary"></button>

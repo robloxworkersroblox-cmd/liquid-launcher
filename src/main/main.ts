@@ -305,7 +305,68 @@ ipcMain.handle("servers:save", (_e, server: SavedServer) => servers.save(server)
 ipcMain.handle("servers:remove", (_e, id: string) => servers.remove(id));
 ipcMain.handle("servers:ping", (_e, address: string) => pingServer(String(address)));
 
-ipcMain.handle("game:launch", async (_e, id: string, serverId?: string) => {
+// ---------- Safe mode: play once with every mod off ----------
+// Mods are moved into mods/.safe-mode (loaders don't look in sub-folders) and put back when the game closes.
+const SAFE_DIR = ".safe-mode";
+function safeModeOn(id: string): number {
+  const dir = path.join(paths.instanceGameDir(id), "mods");
+  if (!fs.existsSync(dir)) return 0;
+  const hold = path.join(dir, SAFE_DIR);
+  fs.mkdirSync(hold, { recursive: true });
+  let n = 0;
+  for (const f of fs.readdirSync(dir)) {
+    if (!/\.jar$/i.test(f)) continue;
+    fs.renameSync(path.join(dir, f), path.join(hold, f));
+    n++;
+  }
+  return n;
+}
+function safeModeOff(id: string) {
+  const dir = path.join(paths.instanceGameDir(id), "mods");
+  const hold = path.join(dir, SAFE_DIR);
+  if (!fs.existsSync(hold)) return;
+  for (const f of fs.readdirSync(hold)) {
+    const dest = path.join(dir, f);
+    if (!fs.existsSync(dest)) fs.renameSync(path.join(hold, f), dest);
+  }
+  fs.rmSync(hold, { recursive: true, force: true });
+}
+// If the launcher was closed during a safe-mode game, put the mods back now.
+for (const inst of store.list()) {
+  try {
+    safeModeOff(inst.id);
+  } catch {
+    /* ignore */
+  }
+}
+
+// Copy an instance: same version, loader, mods and settings; worlds only if asked.
+ipcMain.handle("instances:copy", (_e, id: string, withWorlds: boolean) => {
+  const src = store.get(id);
+  const copy = store.create({ name: `${src.name} (copy)`.slice(0, 48), mcVersion: src.mcVersion, loader: src.loader, loaderVersion: src.loaderVersion });
+  const from = paths.instanceDir(src.id);
+  const to = paths.instanceDir(copy.id);
+  fs.cpSync(from, to, {
+    recursive: true,
+    force: true,
+    filter: (p) => {
+      const rel = path.relative(from, p).toLowerCase().split(path.sep);
+      if (rel.length === 1 && rel[0] === "instance.json") return false; // the copy keeps its own
+      if (!withWorlds && rel[0] === "minecraft" && rel[1] === "saves") return false;
+      return true;
+    },
+  });
+  // Write the copy's own settings last, whatever was copied over them.
+  const result: Instance = {
+    ...copy,
+    versionId: src.versionId, memoryMb: src.memoryMb, javaPath: src.javaPath, jvmArgs: src.jvmArgs,
+    width: src.width, height: src.height, autoUpdate: src.autoUpdate, modpack: src.modpack,
+  };
+  store.write(result);
+  return result;
+});
+
+ipcMain.handle("game:launch", async (_e, id: string, serverId?: string, safe?: boolean) => {
   if (running.has(id)) throw new Error("This instance is already running");
   const instance = store.get(id);
   const settings = store.getSettings();
@@ -338,6 +399,7 @@ ipcMain.handle("game:launch", async (_e, id: string, serverId?: string) => {
         }
       }
     }
+    if (safe) hooks.log(`Safe mode: ${safeModeOn(id)} mods turned off for this game`);
     hooks.log(`Playing as ${account.username} (${account.userType === "msa" ? "Microsoft account" : "offline"})`);
     const child = await launchInstance(paths, instance, settings, account, hooks, (i) => store.write(i), join);
     running.set(id, child);
@@ -352,6 +414,14 @@ ipcMain.handle("game:launch", async (_e, id: string, serverId?: string) => {
     if (settings.closeOnLaunch) win?.minimize();
     const started = Date.now();
     child.on("exit", (code) => {
+      if (safe) {
+        try {
+          safeModeOff(id);
+          hooks.log("Safe mode over: mods are back on");
+        } catch {
+          /* tried again at next start */
+        }
+      }
       try {
         store.update(id, { playTimeMs: (store.get(id).playTimeMs ?? 0) + (Date.now() - started) });
       } catch {
@@ -365,6 +435,7 @@ ipcMain.handle("game:launch", async (_e, id: string, serverId?: string) => {
       if (settings.closeOnLaunch) win?.restore();
     });
   } catch (err) {
+    if (safe) safeModeOff(id);
     send("game:state", { id, running: false });
     throw err;
   }
