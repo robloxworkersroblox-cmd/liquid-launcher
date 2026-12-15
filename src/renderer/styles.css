@@ -643,26 +643,29 @@ body.prompt-page { align-items: center; justify-content: center; }
 .acct-pill:active { transform: scale(1.06); }
 .acct-pill.ms { background: rgba(10, 132, 255, 0.55); }
 
-/* iOS toggle: grey track, green when on, white knob */
-.switch { width: 46px; height: 28px; }
+/* iOS toggle, same measurements as UISwitch: 51×31 track, 27pt white knob 2pt in,
+   dark-mode grey track, system green when on, knob stretches to 33pt while pressed. */
+.switch { width: 51px; height: 31px; }
 .switch span {
-  background: rgba(120, 120, 128, 0.36);
+  background: rgba(120, 120, 128, 0.32);
   border: 0;
+  border-radius: 999px;
   box-shadow: none;
   transition: background 0.25s ease;
 }
 .switch span::after {
-  width: 24px; height: 24px; top: 2px; left: 2px;
+  width: 27px; height: 27px; top: 2px; left: 2px;
+  border-radius: 999px;
   background: #ffffff;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 3px 1px rgba(0, 0, 0, 0.06), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
-  transition: transform 0.3s cubic-bezier(0.3, 1.3, 0.5, 1), width 0.2s ease;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 3px 1px rgba(0, 0, 0, 0.06);
+  transition: transform 0.3s cubic-bezier(0.25, 0.1, 0.25, 1), width 0.25s cubic-bezier(0.25, 0.1, 0.25, 1);
 }
-.switch input:checked + span { background: #30d158; box-shadow: none; }
-.switch input:checked + span::after { transform: translateX(18px); }
-/* the knob stretches while pressed, like iOS */
-.switch input:active + span::after { width: 30px; }
-.switch input:checked:active + span::after { transform: translateX(12px); }
-.switch input:focus-visible + span { outline: 2px solid rgba(10, 132, 255, 0.9); outline-offset: 2px; }
+.switch input:checked + span { background: #30d158; }
+.switch input:checked + span::after { transform: translateX(20px); }
+.switch input:active + span::after { width: 33px; }
+.switch input:checked:active + span::after { transform: translateX(14px); }
+.switch input:focus-visible + span { outline: none; box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.6); }
+.switch input:disabled + span { opacity: 0.4; }
 
 /* ---------- Launcher update popup ---------- */
 
