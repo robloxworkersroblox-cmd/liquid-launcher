@@ -10,6 +10,22 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.1.0",
+    date: "2026-12-15",
+    notes: {
+      en: [
+        "🛟 Safe mode: play once with every mod turned off, to check if a mod is causing trouble",
+        "Copy instance: duplicate an instance (worlds optional) to try new mods safely",
+        "Smoother animations: windows, pages and tabs slide in like iOS",
+      ],
+      ru: [
+        "🛟 Безопасный режим: запустить игру один раз без модов, чтобы проверить, не мод ли виноват",
+        "Копирование сборки: дубликат сборки (миры по желанию), чтобы спокойно пробовать новые моды",
+        "Плавные анимации: окна, страницы и вкладки появляются как в iOS",
+      ],
+    },
+  },
+  {
     version: "1.0.2",
     date: "2026-12-15",
     notes: {
