@@ -10,6 +10,26 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.3.0",
+    date: "2026-12-15",
+    notes: {
+      en: [
+        "💥 Crash helper: when Minecraft crashes, the launcher explains why in plain words and offers a one-click fix",
+        "📤 Share: save an instance as a modpack file your friend can open to get the same setup",
+        "☀️ Light mode (Settings → Appearance), and you can switch back to dark any time",
+        "Interface size slider in Settings",
+        "Even smoother animations: windows glide in and out, lists cascade in",
+      ],
+      ru: [
+        "💥 Помощник при вылетах: лаунчер объясняет причину простыми словами и предлагает исправить в один клик",
+        "📤 Поделиться: сохраните сборку как файл модпака, друг откроет его и получит то же самое",
+        "☀️ Светлая тема (Настройки → Оформление), вернуть тёмную можно в любой момент",
+        "Ползунок размера интерфейса в Настройках",
+        "Ещё более плавные анимации: окна плавно появляются и исчезают, списки выезжают по очереди",
+      ],
+    },
+  },
+  {
     version: "1.2.0",
     date: "2026-12-15",
     notes: {
