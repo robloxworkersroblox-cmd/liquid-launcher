@@ -10,6 +10,20 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.3.1",
+    date: "2026-12-15",
+    notes: {
+      en: [
+        "The launcher opens maximized, like a normal app window, and remembers its size",
+        "No more white frame: a dark title bar (light in light mode) with the launcher's name",
+      ],
+      ru: [
+        "Лаунчер открывается развёрнутым, как обычное окно, и запоминает размер",
+        "Больше нет белой рамки: тёмная полоса заголовка (светлая в светлой теме) с названием лаунчера",
+      ],
+    },
+  },
+  {
     version: "1.3.0",
     date: "2026-12-15",
     notes: {
