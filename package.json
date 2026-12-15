@@ -1,7 +1,7 @@
 {
   "name": "liquid-launcher",
   "productName": "Liquid Launcher",
-  "version": "0.10.0",
+  "version": "1.0.0",
   "description": "A liquid-glass Minecraft: Java Edition launcher with instances, mod loaders and a Modrinth mod browser",
   "author": "Liquid Launcher",
   "main": "dist/main/main.js",

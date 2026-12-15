@@ -10,7 +10,7 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
-    version: "0.10.0",
+    version: "1.0.0",
     date: "2026-12-15",
     notes: {
       en: [
