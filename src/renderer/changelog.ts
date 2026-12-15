@@ -10,6 +10,14 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.0.2",
+    date: "2026-12-15",
+    notes: {
+      en: ["Switches in Settings now look and move exactly like iOS switches"],
+      ru: ["Переключатели в Настройках теперь выглядят и двигаются точно как в iOS"],
+    },
+  },
+  {
     version: "1.0.1",
     date: "2026-12-15",
     notes: {
