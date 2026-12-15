@@ -1216,7 +1216,14 @@ $("#pack-search").addEventListener("input", () => {
 });
 $("#pack-sort").addEventListener("change", () => packSearch(true));
 $("#pack-more").onclick = () => packSearch(false);
-$("#pack-import").onclick = () => packInstall("import", () => bridge.importModpack());
+/** Installing modpack files is new: say so and let the player back out. */
+function confirmBetaPack(): Promise<boolean> {
+  return askConfirm({ title: t("beta.title"), text: t("beta.text"), ok: t("beta.ok") });
+}
+
+$("#pack-import").onclick = async () => {
+  if (await confirmBetaPack()) packInstall("import", () => bridge.importModpack());
+};
 
 // ---------- Servers ----------
 
@@ -1805,6 +1812,12 @@ function showFileDialog(file: string): Promise<void> {
       if (!busy) finish();
     };
     ok.onclick = async () => {
+      if (isPack) {
+        dlg.close(); // one dialog at a time
+        const go = await confirmBetaPack();
+        dlg.showModal();
+        if (!go) return;
+      }
       busy = true;
       ok.disabled = cancel.disabled = true;
       say(t("file.installing"));

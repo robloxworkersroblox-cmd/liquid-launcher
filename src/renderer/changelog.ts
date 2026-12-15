@@ -10,6 +10,14 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.9.3",
+    date: "2026-12-15",
+    notes: {
+      en: ["Installing a modpack from a file is marked BETA and asks before it starts"],
+      ru: ["Установка модпака из файла отмечена как BETA и спрашивает подтверждение перед началом"],
+    },
+  },
+  {
     version: "0.9.2",
     date: "2026-12-15",
     notes: {
