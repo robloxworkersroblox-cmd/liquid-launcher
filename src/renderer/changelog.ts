@@ -10,6 +10,14 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.9.1",
+    date: "2026-12-15",
+    notes: {
+      en: ["\"Boost FPS\" is now called 🥔 Potato mode"],
+      ru: ["«Больше FPS» теперь называется 🥔 Режим картошки"],
+    },
+  },
+  {
     version: "0.9.0",
     date: "2026-12-15",
     notes: {
