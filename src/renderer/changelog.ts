@@ -10,6 +10,28 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.2.0",
+    date: "2026-12-15",
+    notes: {
+      en: [
+        "🏠 Home: jump back into your recent instances and read the latest Minecraft news",
+        "Mod details: click a mod in the Catalog for its pictures, description and author",
+        "Categories in the Catalog (Adventure, Technology, Magic, Performance…)",
+        "Select many mods at once to turn on, turn off, update or remove them",
+        "Little pop-up notifications, and right-click menus on instances",
+        "Glassier glass everywhere",
+      ],
+      ru: [
+        "🏠 Главная: быстрый запуск недавних сборок и свежие новости Minecraft",
+        "Страница мода: нажмите на мод в Каталоге — картинки, описание и автор",
+        "Категории в Каталоге (Приключения, Техника, Магия, Производительность…)",
+        "Выбор нескольких модов сразу: включить, выключить, обновить или удалить",
+        "Всплывающие уведомления и меню по правой кнопке на сборках",
+        "Ещё более стеклянное стекло",
+      ],
+    },
+  },
+  {
     version: "1.1.0",
     date: "2026-12-15",
     notes: {
