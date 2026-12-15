@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld("api", {
   createInstance: (input: unknown) => ipcRenderer.invoke("instances:create", input),
   updateInstance: (id: string, patch: unknown) => ipcRenderer.invoke("instances:update", id, patch),
   deleteInstance: (id: string) => ipcRenderer.invoke("instances:delete", id),
+  repairInstance: (id: string) => ipcRenderer.invoke("instances:repair", id),
   openFolder: (id: string, sub?: string) => ipcRenderer.invoke("instances:openFolder", id, sub),
   getSettings: () => ipcRenderer.invoke("settings:get"),
   saveSettings: (patch: unknown) => ipcRenderer.invoke("settings:set", patch),

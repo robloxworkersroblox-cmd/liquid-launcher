@@ -20,12 +20,18 @@ export interface Instance {
   height?: number;
   created: string;
   lastPlayed?: string;
+  /** Emoji shown next to the name in the sidebar. */
+  icon?: string;
+  /** Update mods to their newest working version before each launch. */
+  autoUpdate?: boolean;
+  /** Total time played, in milliseconds. */
+  playTimeMs?: number;
   /** Set when the instance was created from a modpack. */
   modpack?: { projectId?: string; versionId?: string; name: string; iconUrl?: string | null };
 }
 
 export type InstanceInput = Pick<Instance, "name" | "mcVersion" | "loader" | "loaderVersion"> &
-  Partial<Pick<Instance, "memoryMb" | "javaPath" | "jvmArgs" | "width" | "height">>;
+  Partial<Pick<Instance, "memoryMb" | "javaPath" | "jvmArgs" | "width" | "height" | "icon" | "autoUpdate">>;
 
 export interface Settings {
   username: string;
@@ -44,6 +50,10 @@ export interface Settings {
   msClientId: string;
   /** "system" follows Windows; otherwise a language code such as "en" or "ru". */
   language: string;
+  /** Accent colour: green, blue, purple, pink or orange. */
+  theme?: string;
+  /** Background light: "lively", "calm" or "still". */
+  background?: string;
   /** Arm shape of the player's skin, for the skin preview. */
   skinSlim?: boolean;
 }

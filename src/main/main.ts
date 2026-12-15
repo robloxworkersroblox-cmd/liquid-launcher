@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, screen, shell } from "electron";
 import os from "os";
 import path from "path";
 import fs from "fs";
@@ -69,9 +69,12 @@ function supportsAcrylic(): boolean {
 function createWindow() {
   const acrylic = supportsAcrylic();
   nativeTheme.themeSource = "dark"; // dark title bar to match the UI
+  // Open big (most of the screen), like a full app window.
+  const area = screen.getPrimaryDisplay().workAreaSize;
   win = new BrowserWindow({
-    width: 1100,
-    height: 700,
+    width: Math.max(1000, Math.round(area.width * 0.9)),
+    height: Math.max(640, Math.round(area.height * 0.9)),
+    center: true,
     minWidth: 860,
     minHeight: 560,
     backgroundColor: acrylic ? "#00000000" : "#10131a",
@@ -111,6 +114,17 @@ ipcMain.handle("instances:update", (_e, id: string, patch: Partial<Instance>) =>
 ipcMain.handle("instances:delete", (_e, id: string) => {
   if (running.has(id)) throw new Error("Close the game before deleting this instance");
   store.delete(id);
+});
+// Repair: forget the installed game/loader version so the next Play downloads it again
+// (libraries and assets are hash-checked on every launch anyway).
+ipcMain.handle("instances:repair", (_e, id: string) => {
+  if (running.has(id)) throw new Error("Close the game first");
+  const inst = store.get(id);
+  for (const v of new Set([inst.versionId, inst.mcVersion].filter(Boolean) as string[])) {
+    const dir = paths.versionDir(v);
+    if (path.dirname(dir) === paths.versions) fs.rmSync(dir, { recursive: true, force: true });
+  }
+  store.update(id, { versionId: undefined });
 });
 ipcMain.handle("instances:openFolder", (_e, id: string, sub?: string) => {
   store.get(id); // validate
@@ -307,6 +321,23 @@ ipcMain.handle("game:launch", async (_e, id: string, serverId?: string) => {
       settings.activeAccount && settings.activeAccount !== "offline"
         ? { ...(await accounts.launchAccount(settings.activeAccount, clientId)), clientId }
         : offlineAccount(settings.username);
+    // Auto-update mods (per instance): newest working versions before the game starts.
+    if (instance.autoUpdate && instance.loader !== "vanilla") {
+      hooks.progress("Updating mods", 0, 1);
+      for (const type of CONTENT_TYPES) {
+        try {
+          const updates = await content.checkUpdates(instance, type);
+          const files = Object.keys(updates);
+          for (const [i, file] of files.entries()) {
+            hooks.progress("Updating mods", i, files.length);
+            await content.update(instance, type, file, contentLog(id)).catch((e) => hooks.log(`Couldn't update ${file}: ${(e as Error).message}`));
+          }
+          if (files.length) hooks.log(`[content] Updated ${files.length} ${contentDirName(type)}`);
+        } catch {
+          /* offline: play with what's there */
+        }
+      }
+    }
     hooks.log(`Playing as ${account.username} (${account.userType === "msa" ? "Microsoft account" : "offline"})`);
     const child = await launchInstance(paths, instance, settings, account, hooks, (i) => store.write(i), join);
     running.set(id, child);
@@ -319,7 +350,13 @@ ipcMain.handle("game:launch", async (_e, id: string, serverId?: string) => {
     updateDiscord();
     send("game:state", { id, running: true });
     if (settings.closeOnLaunch) win?.minimize();
+    const started = Date.now();
     child.on("exit", (code) => {
+      try {
+        store.update(id, { playTimeMs: (store.get(id).playTimeMs ?? 0) + (Date.now() - started) });
+      } catch {
+        /* instance deleted meanwhile */
+      }
       running.delete(id);
       playing.delete(id);
       updateDiscord();

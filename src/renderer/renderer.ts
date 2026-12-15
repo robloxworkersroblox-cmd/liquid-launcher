@@ -15,11 +15,16 @@ interface UiInstance {
   height?: number;
   lastPlayed?: string;
   running?: boolean;
+  icon?: string;
+  autoUpdate?: boolean;
+  playTimeMs?: number;
   modpack?: { projectId?: string; versionId?: string; name: string; iconUrl?: string | null };
 }
 
 interface UiSettings {
   skinSlim?: boolean;
+  theme?: string;
+  background?: string;
   username: string;
   memoryMb: number;
   javaPath: string;
@@ -126,6 +131,7 @@ interface Api {
   updateInstance(id: string, patch: Partial<UiInstance>): Promise<UiInstance>;
   deleteInstance(id: string): Promise<void>;
   openFolder(id: string, sub?: string): Promise<string>;
+  repairInstance(id: string): Promise<void>;
   searchContent(
     id: string,
     type: string,
@@ -319,6 +325,27 @@ function el(tag: string, cls?: string, text?: string): HTMLElement {
   return e;
 }
 
+const ICONS = ["⛏️", "🌲", "🏰", "🔥", "💎", "🧪", "🐉", "🌊", "🚀", "🍄", "🥔", "⚔️", "🏹", "🌋", "❄️", "🐝"];
+/** Sidebar icon: the chosen emoji, the modpack's picture, or a pickaxe. */
+function instIcon(inst: UiInstance): HTMLElement {
+  const box = el("div", "inst-icon");
+  if (inst.icon) box.textContent = inst.icon;
+  else if (inst.modpack?.iconUrl) {
+    const img = document.createElement("img");
+    img.src = inst.modpack.iconUrl;
+    img.alt = "";
+    img.onerror = () => img.replaceWith(document.createTextNode("📦"));
+    box.append(img);
+  } else box.textContent = inst.modpack ? "📦" : inst.loader === "vanilla" ? "⛏️" : "🧩";
+  return box;
+}
+
+function playTime(ms: number): string {
+  const min = Math.round(ms / 60000);
+  if (min < 60) return t("meta.minutes", { n: min });
+  return t("meta.hours", { h: Math.floor(min / 60), m: min % 60 });
+}
+
 function renderList() {
   const list = $("#instance-list");
   list.replaceChildren();
@@ -328,7 +355,9 @@ function renderList() {
     const name = el("div", "name");
     if (inst.running) name.append(el("span", "dot"));
     name.append(document.createTextNode(inst.name));
-    li.append(name, el("div", "sub", `${inst.mcVersion} · ${loaderName(inst.loader)}${inst.modpack ? ` · ${t("packs.tag")}` : ""}`));
+    const text = el("div", "inst-text");
+    text.append(name, el("div", "sub", `${inst.mcVersion} · ${loaderName(inst.loader)}${inst.modpack ? ` · ${t("packs.tag")}` : ""}`));
+    li.append(instIcon(inst), text);
     li.onclick = () => select(inst.id);
     list.append(li);
   }
@@ -347,6 +376,7 @@ function renderDetail() {
     el("span", "badge", inst.loader === "vanilla" ? loaderName("vanilla") : `${loaderName(inst.loader)} ${inst.loaderVersion ?? t("meta.latest")}`),
     el("span", "", inst.lastPlayed ? t("meta.lastPlayed", { date: new Date(inst.lastPlayed).toLocaleString(tLocale()) }) : t("meta.never")),
   );
+  if (inst.playTimeMs) meta.append(el("span", "badge", `⏱ ${t("meta.played", { time: playTime(inst.playTimeMs) })}`));
 
   const busy = state.busy.has(inst.id);
   const play = $<HTMLButtonElement>("#d-play");
@@ -452,6 +482,31 @@ async function fillLoaderVersions(keep?: string) {
   }
 }
 
+let pickedIcon: string | undefined;
+function renderIconPick() {
+  $("#icon-pick").replaceChildren(
+    ...ICONS.map((ic) => {
+      const b = el("button", ic === pickedIcon ? "on" : "", ic) as HTMLButtonElement;
+      b.type = "button";
+      b.onclick = () => {
+        pickedIcon = pickedIcon === ic ? undefined : ic; // click again to go back to the default
+        renderIconPick();
+      };
+      return b;
+    }),
+  );
+}
+$("#repair-btn").onclick = async () => {
+  const inst = state.editing;
+  if (!inst) return;
+  try {
+    await bridge.repairInstance(inst.id);
+    $("#repair-msg").textContent = t("inst.repaired");
+  } catch (err) {
+    $("#repair-msg").textContent = errText(err);
+  }
+};
+
 function openInstanceDialog(inst: UiInstance | null) {
   state.editing = inst;
   instForm.reset();
@@ -467,7 +522,13 @@ function openInstanceDialog(inst: UiInstance | null) {
     field(instForm, "jvmArgs").value = inst.jvmArgs ?? "";
     field(instForm, "width").value = inst.width ? String(inst.width) : "";
     field(instForm, "height").value = inst.height ? String(inst.height) : "";
+    field(instForm, "autoUpdate").checked = !!inst.autoUpdate;
   }
+  pickedIcon = inst?.icon;
+  renderIconPick();
+  $("#repair-row").classList.toggle("hidden", !inst);
+  $("#repair-msg").textContent = t("inst.repairHint");
+  $<HTMLButtonElement>("#repair-btn").disabled = !!inst?.running;
   $("#loader-version-label").classList.toggle("hidden", selectedLoader() === "vanilla");
   fillVersions(inst?.mcVersion);
   instDialog.showModal();
@@ -502,6 +563,8 @@ instForm.addEventListener("submit", async (e) => {
     jvmArgs: field(instForm, "jvmArgs").value.trim() || undefined,
     width: num("width"),
     height: num("height"),
+    icon: pickedIcon,
+    autoUpdate: field(instForm, "autoUpdate").checked || undefined,
   };
   if (!data.mcVersion) {
     $("#instance-error").textContent = t("inst.pickVersion");
@@ -530,6 +593,38 @@ function fmtGb(mb: number): string {
   return t("unit.gb", { n });
 }
 
+const THEMES: Record<string, string> = { green: "#5be37a", blue: "#5aa8ff", purple: "#b48cff", pink: "#ff7ac0", orange: "#ffad4a" };
+/** Accent colour and background light, applied to the whole window. */
+function applyLook(s: UiSettings | null) {
+  const theme = s?.theme && s.theme !== "green" ? s.theme : "";
+  if (theme) document.documentElement.dataset.theme = theme;
+  else delete document.documentElement.dataset.theme;
+  document.documentElement.dataset.bg = s?.background ?? "calm";
+}
+function renderThemePick() {
+  const cur = state.settings?.theme ?? "green";
+  $("#theme-pick").replaceChildren(
+    ...Object.entries(THEMES).map(([name, color]) => {
+      const b = el("button", name === cur ? "on" : "") as HTMLButtonElement;
+      b.type = "button";
+      b.title = t(`theme.${name}`);
+      b.setAttribute("aria-label", t(`theme.${name}`));
+      b.style.setProperty("--sw", color);
+      b.onclick = async () => {
+        await saveSetting({ theme: name });
+        applyLook(state.settings);
+        renderThemePick();
+      };
+      return b;
+    }),
+  );
+  $<HTMLSelectElement>("#set-background").value = state.settings?.background ?? "calm";
+}
+$<HTMLSelectElement>("#set-background").onchange = async (e) => {
+  await saveSetting({ background: (e.target as HTMLSelectElement).value });
+  applyLook(state.settings);
+};
+
 async function saveSetting(patch: Partial<UiSettings>) {
   state.settings = await bridge.saveSettings(patch);
 }
@@ -540,6 +635,7 @@ function memoryMax(): number {
 }
 
 function renderSettings() {
+  renderThemePick();
   const s = state.settings!;
   // Language: System + every supported language
   const pick = $("#lang-pick");
@@ -2323,6 +2419,7 @@ function showCheckDialog(inst: UiInstance, first: ModIssue[]): Promise<boolean> 
   appInfo = await bridge.appInfo().catch(() => appInfo);
   discordOk = await bridge.discordAvailable().catch(() => false);
   setLanguage(resolveLanguage(state.settings.language, appInfo.systemLocale));
+  applyLook(state.settings);
   accounts = await bridge.listAccounts().catch(() => []);
   showNickname();
   await refresh();

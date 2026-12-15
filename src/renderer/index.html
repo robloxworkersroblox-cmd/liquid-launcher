@@ -26,12 +26,14 @@
         <div id="nickname-hint" class="profile-hint"></div>
       </div>
     </div>
-    <button id="new-instance" class="btn btn-ghost wide" data-i18n="side.newInstance">+ New instance</button>
-    <button id="open-modpacks" class="btn btn-ghost wide" data-i18n="side.modpacks">Modpacks</button>
-    <button id="open-servers" class="btn btn-ghost wide" data-i18n="side.servers">Servers</button>
-    <button id="open-shots" class="btn btn-ghost wide" data-i18n="side.shots">Screenshots</button>
-    <button id="open-skin" class="btn btn-ghost wide" data-i18n="side.skin">Skin</button>
-    <button id="open-settings" class="btn btn-ghost wide" data-i18n="side.settings">Settings</button>
+    <nav class="side-nav">
+      <button id="new-instance" class="btn btn-ghost tile"><span class="ti">➕</span><span data-i18n="side.new">New</span></button>
+      <button id="open-modpacks" class="btn btn-ghost tile"><span class="ti">📦</span><span data-i18n="side.modpacks">Modpacks</span></button>
+      <button id="open-servers" class="btn btn-ghost tile"><span class="ti">🌐</span><span data-i18n="side.servers">Servers</span></button>
+      <button id="open-shots" class="btn btn-ghost tile"><span class="ti">🖼️</span><span data-i18n="side.shots">Screenshots</span></button>
+      <button id="open-skin" class="btn btn-ghost tile"><span class="ti">👕</span><span data-i18n="side.skin">Skin</span></button>
+      <button id="open-settings" class="btn btn-ghost tile"><span class="ti">⚙️</span><span data-i18n="side.settings">Settings</span></button>
+    </nav>
   </aside>
 
   <main class="content">
@@ -111,6 +113,7 @@
     <form id="instance-form" method="dialog">
       <h2 id="instance-title">New instance</h2>
       <label><span data-i18n="inst.name">Name</span> <input name="name" required maxlength="48" autocomplete="off" /></label>
+      <div class="icon-field"><span data-i18n="inst.icon">Icon</span><div id="icon-pick" class="icon-pick" role="radiogroup"></div></div>
       <div class="row">
         <label class="grow"><span data-i18n="inst.version">Minecraft version</span> <select name="mcVersion" required></select></label>
         <label class="check"><input type="checkbox" name="snapshots" /> <span data-i18n="inst.snapshots">Snapshots</span></label>
@@ -126,6 +129,7 @@
       <label id="loader-version-label"><span data-i18n="inst.loaderVersion">Loader version</span> <select name="loaderVersion"></select></label>
       <details>
         <summary data-i18n="inst.advanced">Advanced</summary>
+        <label class="check"><input type="checkbox" name="autoUpdate" /> <span data-i18n="inst.autoUpdate">Update mods automatically before playing</span></label>
         <label><span data-i18n="inst.memory">Memory (MB, blank = default)</span> <input name="memoryMb" type="number" min="512" step="256" /></label>
         <label><span data-i18n="inst.java">Java executable (blank = automatic)</span> <input name="javaPath" placeholder="C:\Program Files\Java\...\bin\javaw.exe" /></label>
         <label><span data-i18n="inst.jvm">Extra JVM arguments</span> <input name="jvmArgs" /></label>
@@ -134,6 +138,10 @@
           <label class="grow"><span data-i18n="inst.height">Window height</span> <input name="height" type="number" min="240" /></label>
         </div>
       </details>
+      <div id="repair-row" class="repair-row hidden">
+        <button type="button" id="repair-btn" class="btn btn-small">🔧 <span data-i18n="inst.repair">Repair game files</span></button>
+        <span id="repair-msg" class="set-hint" data-i18n="inst.repairHint">Fixes a game that won't start: downloads the game and loader again on the next Play. Worlds and mods are kept.</span>
+      </div>
       <p id="instance-error" class="error"></p>
       <div class="dialog-actions">
         <button type="button" class="btn btn-ghost" data-close data-i18n="common.cancel">Cancel</button>
@@ -153,6 +161,18 @@
           <div class="set-row">
             <span class="set-label" data-i18n="set.language">Language</span>
             <div id="lang-pick" class="pill-group set-lang" role="radiogroup"></div>
+          </div>
+          <div class="set-row">
+            <span class="set-label" data-i18n="set.theme">Accent colour</span>
+            <div id="theme-pick" class="swatches" role="radiogroup"></div>
+          </div>
+          <div class="set-row">
+            <span class="set-label" data-i18n="set.background">Background</span>
+            <select id="set-background">
+              <option value="lively" data-i18n="bg.lively">Lively</option>
+              <option value="calm" data-i18n="bg.calm">Calm</option>
+              <option value="still" data-i18n="bg.still">Still</option>
+            </select>
           </div>
           <div class="set-row">
             <span class="set-label" data-i18n="set.snapshots">Show snapshots in version lists</span>

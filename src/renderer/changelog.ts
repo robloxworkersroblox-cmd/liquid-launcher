@@ -10,6 +10,28 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.10.0",
+    date: "2026-12-15",
+    notes: {
+      en: [
+        "The window opens much bigger, and the sidebar buttons are compact tiles",
+        "Themes: pick an accent colour (green, blue, purple, pink, orange) and a lively, calm or still background in Settings",
+        "Instance icons: choose an emoji for each instance (modpacks show their own picture)",
+        "Play time: see how long you've played each instance",
+        "Auto-update mods before playing (Edit → Advanced, per instance)",
+        "Repair game files: fixes a game that won't start (Edit → Repair)",
+      ],
+      ru: [
+        "Окно открывается намного больше, а кнопки слева стали компактными плитками",
+        "Темы: цвет акцента (зелёный, синий, фиолетовый, розовый, оранжевый) и живой, спокойный или неподвижный фон в Настройках",
+        "Иконки сборок: выберите эмодзи для каждой сборки (у модпаков своя картинка)",
+        "Время в игре: видно, сколько вы играли в каждой сборке",
+        "Автообновление модов перед игрой (Изменить → Дополнительно, для каждой сборки)",
+        "Починка файлов игры: помогает, если игра не запускается (Изменить → Починить)",
+      ],
+    },
+  },
+  {
     version: "0.9.3",
     date: "2026-12-15",
     notes: {
