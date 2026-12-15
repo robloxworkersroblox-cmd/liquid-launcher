@@ -42,6 +42,7 @@ export interface CfMod {
   downloadCount: number;
   dateModified: string;
   logo?: { thumbnailUrl?: string } | null;
+  screenshots?: { url: string; thumbnailUrl?: string }[];
   authors?: { name: string }[];
   classId?: number;
   links?: { websiteUrl?: string };

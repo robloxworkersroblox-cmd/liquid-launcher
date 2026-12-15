@@ -68,6 +68,8 @@ export interface SearchParams {
   offset: number;
   /** Where CurseForge results continue from (each site pages separately). */
   cfOffset?: number;
+  /** Modrinth category (adventure, technology, …); CurseForge results are left out while one is picked. */
+  category?: string;
 }
 
 /** A page of the combined Catalog: Modrinth and CurseForge results mixed together. */
@@ -98,6 +100,7 @@ export async function searchContent(instance: Instance, type: ContentType, param
     const loaders = modLoadersFor(instance.loader);
     if (!loaders.length) throw new Error("Vanilla instances can't load mods. Edit the instance and pick a mod loader.");
     facets = [["project_type:mod"], loaders.map((l) => `categories:${l}`), version];
+    if (params.category && /^[a-z-]+$/.test(params.category)) facets.push([`categories:${params.category}`]);
   } else if (type === "shader") {
     if (instance.loader === "vanilla") throw new Error("Shaders need a mod loader. Edit the instance and pick Fabric, Quilt, Forge or NeoForge.");
     facets = [["project_type:shader"], version];
@@ -181,7 +184,7 @@ export class ContentManager {
     const cfOffset = params.cfOffset ?? 0;
     const [mr, cfr] = await Promise.all([
       searchContent(instance, type, params),
-      searchCurseForge(instance, type, { ...params, offset: cfOffset }),
+      params.category ? Promise.resolve(null) : searchCurseForge(instance, type, { ...params, offset: cfOffset }),
     ]);
     const mrHits = mr.hits.map((h) => ({ ...h, source: "modrinth" as const }));
     const seen = new Set(mrHits.map((h) => normTitle(h.title)));
@@ -539,4 +542,74 @@ export class ContentManager {
     }
     return found;
   }
+}
+
+/** Everything the details page shows, fetched live (nothing is stored). */
+export interface ProjectDetails {
+  title: string;
+  author?: string;
+  summary: string;
+  body: string;
+  icon?: string | null;
+  gallery: string[];
+  downloads: number;
+  categories: string[];
+  pageUrl: string;
+  source: "modrinth" | "curseforge";
+}
+
+/** Markdown/HTML description → plain paragraphs (no remote HTML is ever rendered). */
+function plainText(md: string): string {
+  return md
+    .replace(/<[^>]+>/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/[*_`~>]+/g, "")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s*\n\s*(\n\s*)+/g, "\n\n")
+    .trim()
+    .slice(0, 4000);
+}
+
+export async function projectDetails(projectId: string, type: ContentType): Promise<ProjectDetails> {
+  if (isCurseForgeId(projectId)) {
+    const mod = await getCfMod(cfIdOf(projectId));
+    return {
+      title: mod.name,
+      author: mod.authors?.[0]?.name,
+      summary: mod.summary,
+      body: "",
+      icon: mod.logo?.thumbnailUrl ?? null,
+      gallery: (mod.screenshots ?? []).map((s) => s.thumbnailUrl || s.url).filter(Boolean).slice(0, 8),
+      downloads: mod.downloadCount,
+      categories: [],
+      pageUrl: cfPageUrl(type, mod),
+      source: "curseforge",
+    };
+  }
+  const p = await mrGet<{
+    title: string; description: string; body: string; icon_url?: string | null; slug: string; project_type: string;
+    downloads: number; categories: string[]; gallery: { url: string; raw_url?: string; featured?: boolean }[]; team: string;
+  }>(`${API}/project/${encodeURIComponent(projectId)}`);
+  let author: string | undefined;
+  try {
+    const members = await mrGet<{ role: string; user: { username: string } }[]>(`${API}/team/${p.team}/members`);
+    author = (members.find((m) => m.role === "Owner") ?? members[0])?.user.username;
+  } catch {
+    /* no author shown */
+  }
+  return {
+    title: p.title,
+    author,
+    summary: p.description,
+    body: plainText(p.body ?? ""),
+    icon: p.icon_url,
+    gallery: (p.gallery ?? []).sort((a, b) => Number(!!b.featured) - Number(!!a.featured)).map((g) => g.url).slice(0, 8),
+    downloads: p.downloads,
+    categories: p.categories ?? [],
+    pageUrl: `https://modrinth.com/${p.project_type}/${p.slug}`,
+    source: "modrinth",
+  };
 }

@@ -8,7 +8,7 @@ import { Instance, InstanceInput, LoaderType, Settings, Store } from "./core/ins
 import { getManifest } from "./core/versions";
 import { launchInstance, offlineAccount } from "./core/launch";
 import { listLoaderVersions } from "./loaders";
-import { CONTENT_TYPES, contentDirName, ContentManager, ContentType, SearchParams } from "./modrinth";
+import { CONTENT_TYPES, contentDirName, ContentManager, ContentType, projectDetails, SearchParams } from "./modrinth";
 import { ModpackInstaller, searchModpacks } from "./modpacks";
 import { AccountStore } from "./auth";
 import { checkForUpdates, checkNow, initUpdates } from "./updates";
@@ -267,6 +267,30 @@ ipcMain.handle("app:openRepo", () => shell.openExternal(REPO_URL));
 ipcMain.handle("app:openCurseForge", (_e, url: string) => {
   if (typeof url === "string" && url.startsWith("https://www.curseforge.com/")) return shell.openExternal(url);
 });
+// Links the UI may open: the official sites only.
+ipcMain.handle("app:openLink", (_e, url: string) => {
+  if (typeof url === "string" && /^https:\/\/(www\.)?(minecraft\.net|modrinth\.com|curseforge\.com)\//.test(url)) return shell.openExternal(url);
+});
+ipcMain.handle("content:details", (_e, projectId: string, type: string) => projectDetails(String(projectId), contentType(type)));
+
+// Minecraft news for the Home page, straight from Mojang's launcher feed.
+const NEWS_HOST = "https://launchercontent.mojang.com";
+ipcMain.handle("news:list", async () => {
+  const res = await fetch(`${NEWS_HOST}/v2/news.json`, { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`News unavailable (${res.status})`);
+  const data = (await res.json()) as {
+    entries: { title: string; text: string; date: string; category?: string; newsType?: string[]; readMoreLink?: string; newsPageImage?: { url: string }; playPageImage?: { url: string } }[];
+  };
+  const java = data.entries.filter((e) => /java/i.test(e.category ?? "") || (e.newsType ?? []).some((n) => /java/i.test(n)));
+  return (java.length >= 4 ? java : data.entries).slice(0, 8).map((e) => ({
+    title: e.title.trim(),
+    text: e.text,
+    date: e.date,
+    image: e.newsPageImage?.url || e.playPageImage?.url ? `${NEWS_HOST}${e.newsPageImage?.url || e.playPageImage?.url}` : null,
+    link: e.readMoreLink ?? null,
+  }));
+});
+
 ipcMain.handle("update:check", () => (win ? checkNow(win.webContents) : "error"));
 
 ipcMain.handle("app:msSignIn", () => ({

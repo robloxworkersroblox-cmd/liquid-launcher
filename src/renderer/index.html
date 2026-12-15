@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.modrinth.com https://media.forgecdn.net https://textures.minecraft.net" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.modrinth.com https://media.forgecdn.net https://textures.minecraft.net https://launchercontent.mojang.com" />
   <title>Liquid Launcher</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -12,6 +12,7 @@
       <img class="logo" src="logo.svg" alt="" />
       <span>Liquid Launcher</span>
     </div>
+    <button id="home-btn" class="home-row"><span class="ti">🏠</span><span data-i18n="home.title">Home</span></button>
     <div class="sidebar-label" data-i18n="side.instances">Instances</div>
     <ul id="instance-list" class="instance-list"></ul>
     <div class="profile">
@@ -41,6 +42,17 @@
       <h1 data-i18n="empty.title">No instances yet</h1>
       <p data-i18n="empty.text">Create an instance to pick a Minecraft version and, if you want mods, a loader.</p>
       <button id="empty-create" class="btn btn-primary" data-i18n="empty.create">Create instance</button>
+    </section>
+
+    <section id="home" class="home hidden">
+      <h1 data-i18n="home.title">Home</h1>
+      <div id="recent-wrap">
+        <h2 class="home-h" data-i18n="home.recent">Jump back in</h2>
+        <div id="recent" class="recent-row"></div>
+      </div>
+      <h2 class="home-h" data-i18n="home.news">Minecraft news</h2>
+      <p id="news-note" class="note"></p>
+      <div id="news" class="news-grid"></div>
     </section>
 
     <section id="detail" class="detail hidden">
@@ -96,12 +108,36 @@
             <option value="updated" data-i18n="sort.updated">Recently updated</option>
             <option value="newest" data-i18n="sort.newest">Newest</option>
           </select>
+          <select id="mod-cat" data-i18n-title="cat.title">
+            <option value="" data-i18n="cat.all">All categories</option>
+            <option value="adventure" data-i18n="cat.adventure">Adventure</option>
+            <option value="technology" data-i18n="cat.technology">Technology</option>
+            <option value="magic" data-i18n="cat.magic">Magic</option>
+            <option value="optimization" data-i18n="cat.optimization">Performance</option>
+            <option value="decoration" data-i18n="cat.decoration">Decoration</option>
+            <option value="worldgen" data-i18n="cat.worldgen">World generation</option>
+            <option value="mobs" data-i18n="cat.mobs">Mobs</option>
+            <option value="equipment" data-i18n="cat.equipment">Equipment</option>
+            <option value="storage" data-i18n="cat.storage">Storage</option>
+            <option value="food" data-i18n="cat.food">Food</option>
+            <option value="utility" data-i18n="cat.utility">Utility</option>
+            <option value="library" data-i18n="cat.library">Libraries</option>
+          </select>
+          <button id="mod-select" class="btn btn-ghost" data-i18n="bulk.select">Select</button>
           <button id="mod-updates" class="btn btn-ghost" data-i18n="mods.checkUpdates">Check for updates</button>
           <button id="mod-folder" class="btn btn-ghost" data-i18n="content.folder">Open folder</button>
         </div>
         <div id="shader-banner" class="shader-banner hidden">
           <span id="shader-banner-text"></span>
           <button type="button" id="shader-banner-btn" class="btn btn-small btn-primary"></button>
+        </div>
+        <div id="bulk-bar" class="bulk-bar hidden">
+          <label class="check"><input type="checkbox" id="bulk-all" /> <span id="bulk-count"></span></label>
+          <span class="grow"></span>
+          <button id="bulk-on" class="btn btn-small" data-i18n="bulk.on">Turn on</button>
+          <button id="bulk-off" class="btn btn-small" data-i18n="bulk.off">Turn off</button>
+          <button id="bulk-update" class="btn btn-small" data-i18n="bulk.update">Update</button>
+          <button id="bulk-remove" class="btn btn-small danger" data-i18n="bulk.remove">Remove</button>
         </div>
         <p id="mods-note" class="note"></p>
         <ul id="mod-list" class="mod-list"></ul>
@@ -474,6 +510,30 @@
       </div>
     </div>
   </dialog>
+
+  <!-- Mod details -->
+  <dialog id="details-dialog" aria-labelledby="det-title">
+    <button type="button" id="det-x" class="dialog-x" aria-label="Close">✕</button>
+    <div class="det-body">
+      <div class="det-head">
+        <div id="det-icon"></div>
+        <div class="det-head-text">
+          <h2 id="det-title"></h2>
+          <div id="det-sub" class="det-sub"></div>
+        </div>
+      </div>
+      <p id="det-summary" class="det-summary"></p>
+      <div id="det-gallery" class="det-gallery"></div>
+      <div id="det-text" class="det-text"></div>
+      <div class="confirm-actions">
+        <button type="button" id="det-page" class="btn btn-ghost" data-i18n="det.page">Open website</button>
+        <button type="button" id="det-install" class="btn btn-primary" data-i18n="mods.install">Install</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="ctx-menu" class="ctx-menu hidden" role="menu"></div>
 
   <dialog id="confirm-dialog" aria-labelledby="confirm-title">
     <div class="confirm-body">

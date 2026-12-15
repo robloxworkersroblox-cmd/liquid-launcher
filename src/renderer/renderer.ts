@@ -135,9 +135,12 @@ interface Api {
   searchContent(
     id: string,
     type: string,
-    params: { query: string; sort: string; offset: number; cfOffset: number },
+    params: { query: string; sort: string; offset: number; cfOffset: number; category?: string },
   ): Promise<{ hits: ModHit[]; total_hits: number; next: { offset: number; cfOffset: number }; hasMore: boolean; curseforge: boolean }>;
   openCurseForge(url: string): Promise<void>;
+  openLink(url: string): Promise<void>;
+  projectDetails(projectId: string, type: string): Promise<{ title: string; author?: string; summary: string; body: string; icon?: string | null; gallery: string[]; downloads: number; categories: string[]; pageUrl: string; source: string }>;
+  listNews(): Promise<{ title: string; text: string; date: string; image: string | null; link: string | null }[]>;
   listContent(id: string, type: string): Promise<InstalledMod[]>;
   installedProjects(id: string, type: string): Promise<string[]>;
   installContent(id: string, type: string, projectId: string): Promise<{ installed: string[]; manual: { name: string; url: string }[] }>;
@@ -343,7 +346,7 @@ function renderList() {
   list.replaceChildren();
   for (const inst of state.instances) {
     const li = el("li");
-    if (inst.id === state.selected) li.classList.add("active");
+    if (inst.id === state.selected && !homeView) li.classList.add("active");
     const name = el("div", "name");
     if (inst.running) name.append(el("span", "dot"));
     name.append(document.createTextNode(inst.name));
@@ -351,11 +354,28 @@ function renderList() {
     text.append(name, el("div", "sub", `${inst.mcVersion} · ${loaderName(inst.loader)}${inst.modpack ? ` · ${t("packs.tag")}` : ""}`));
     li.append(text);
     li.onclick = () => select(inst.id);
+    li.oncontextmenu = (e) => {
+      e.preventDefault();
+      openInstanceMenu(inst, e.clientX, e.clientY);
+    };
     list.append(li);
   }
+  $("#home-btn").classList.toggle("active", homeView);
 }
 
 function renderDetail() {
+  // Any change of the selected instance (from anywhere in the code) leaves Home.
+  if (state.selected !== homeSeen) {
+    if (homeSeen !== undefined && state.selected) homeView = false;
+    homeSeen = state.selected;
+  }
+  $("#home").classList.toggle("hidden", !homeView);
+  if (homeView) {
+    $("#detail").classList.add("hidden");
+    $("#empty-state").classList.add("hidden");
+    renderHome();
+    return;
+  }
   const inst = current();
   $("#empty-state").classList.toggle("hidden", state.instances.length > 0);
   $("#detail").classList.toggle("hidden", !inst);
@@ -396,7 +416,9 @@ function render() {
 }
 
 function select(id: string) {
-  if (state.selected !== id) {
+  const wasHome = homeView;
+  homeView = false;
+  if (state.selected !== id || wasHome) {
     resetMods();
     const d = $("#detail");
     d.classList.remove("swap");
@@ -829,6 +851,8 @@ const mods = {
   searchSeq: 0,
   busy: new Set<string>(), // project ids or file names with an operation in flight
   error: "",
+  selecting: false, // "Select" mode in the installed list
+  picked: new Set<string>(), // file names ticked in Select mode
 };
 
 /** Clears loaded content. `all` also forgets the per-tab counts (used when switching instance). */
@@ -838,6 +862,8 @@ function resetMods(all = true) {
     next: { offset: 0, cfOffset: 0 }, hasMore: false,
   });
   mods.busy.clear();
+  mods.selecting = false;
+  mods.picked.clear();
   ($("#mod-search") as HTMLInputElement).value = "";
   if (all) for (const t of CONTENT_TYPES) $(`#count-${t}`).textContent = "";
 }
@@ -951,6 +977,7 @@ async function runSearch(fresh: boolean) {
     const res = await bridge.searchContent(inst.id, type, {
       query: ($("#mod-search") as HTMLInputElement).value.trim(),
       sort: ($("#mod-sort") as HTMLSelectElement).value,
+      category: type === "mod" ? ($("#mod-cat") as HTMLSelectElement).value || undefined : undefined,
       offset: fresh ? 0 : mods.next.offset,
       cfOffset: fresh ? 0 : mods.next.cfOffset,
     });
@@ -1014,6 +1041,10 @@ function renderMods() {
   $<HTMLInputElement>("#mod-search").placeholder = t(`search.${type}`);
   $("#mod-search").classList.toggle("hidden", !browse || blocked);
   $("#mod-sort").classList.toggle("hidden", !browse || blocked);
+  $("#mod-cat").classList.toggle("hidden", !browse || blocked || type !== "mod");
+  $("#mod-select").classList.toggle("hidden", browse || !mods.installed.length);
+  $("#mod-select").textContent = mods.selecting ? t("bulk.done") : t("bulk.select");
+  renderBulkBar();
   $("#mod-updates").classList.toggle("hidden", browse || !mods.installed.some((m) => m.meta));
   $("#mod-folder").classList.toggle("hidden", browse);
 
@@ -1062,25 +1093,35 @@ function renderHit(inst: UiInstance, hit: ModHit): HTMLElement {
   btn.textContent = busy ? t("mods.installing") : installed ? t("mods.isInstalled") : t("mods.install");
   btn.disabled = busy || installed;
   if (installed) btn.className = "btn btn-small btn-installed";
-  btn.onclick = async () => {
-    mods.busy.add(hit.project_id);
-    renderMods();
-    try {
-      const res = await bridge.installContent(inst.id, type, hit.project_id);
-      if (res.installed.length > 1) appendLog(inst.id, t("mods.installedWith", { a: res.installed[0], b: res.installed.slice(1).join(", ") }));
-      await refreshInstalled();
-      handleManual(res.manual);
-    } catch (err) {
-      mods.error = t("mods.installFail", { name: hit.title, err: errText(err) });
-    } finally {
-      mods.busy.delete(hit.project_id);
-      renderMods();
-    }
+  btn.onclick = () => installHit(inst, hit);
+  // Click anywhere else on the row for the details page.
+  li.classList.add("clickable");
+  li.onclick = (e) => {
+    if (!(e.target as HTMLElement).closest("button, a")) openDetails(inst, hit);
   };
   const actions = el("div", "mod-actions");
   actions.append(btn);
   li.append(modIcon(hit.icon_url, hit.title), body, actions);
   return li;
+}
+
+async function installHit(inst: UiInstance, hit: ModHit) {
+  const type = mods.type;
+  mods.busy.add(hit.project_id);
+  renderMods();
+  try {
+    const res = await bridge.installContent(inst.id, type, hit.project_id);
+    if (res.installed.length > 1) appendLog(inst.id, t("mods.installedWith", { a: res.installed[0], b: res.installed.slice(1).join(", ") }));
+    await refreshInstalled();
+    handleManual(res.manual);
+    if (res.installed.length) toast(t("toast.installed", { name: res.installed.join(", ") }));
+  } catch (err) {
+    mods.error = t("mods.installFail", { name: hit.title, err: errText(err) });
+    toast(t("mods.installFail", { name: hit.title, err: errText(err) }), "error");
+  } finally {
+    mods.busy.delete(hit.project_id);
+    renderMods();
+  }
 }
 
 function renderInstalled(inst: UiInstance, mod: InstalledMod): HTMLElement {
@@ -1128,6 +1169,25 @@ function renderInstalled(inst: UiInstance, mod: InstalledMod): HTMLElement {
     modOp(mod.filename, () => bridge.removeContent(inst.id, type, mod.filename));
   };
   actions.append(sw, rm);
+  if (mods.selecting) {
+    const pick = document.createElement("input");
+    pick.type = "checkbox";
+    pick.className = "pick";
+    pick.checked = mods.picked.has(mod.filename);
+    pick.setAttribute("aria-label", name);
+    pick.onchange = () => {
+      if (pick.checked) mods.picked.add(mod.filename);
+      else mods.picked.delete(mod.filename);
+      li.classList.toggle("picked", pick.checked);
+      renderBulkBar();
+    };
+    li.classList.add("selecting");
+    li.classList.toggle("picked", pick.checked);
+    li.onclick = (e) => {
+      if (!(e.target as HTMLElement).closest("button, .switch, input")) pick.click();
+    };
+    li.append(pick);
+  }
   li.append(modIcon(mod.meta?.iconUrl, name), body, actions);
   return li;
 }
@@ -1167,6 +1227,7 @@ $("#mod-search").addEventListener("input", () => {
   searchTimer = window.setTimeout(() => runSearch(true), 300);
 });
 $("#mod-sort").addEventListener("change", () => runSearch(true));
+$("#mod-cat").addEventListener("change", () => runSearch(true));
 $("#mod-more").onclick = () => runSearch(false);
 $("#mod-folder").onclick = () => current() && bridge.openFolder(current()!.id, CONTENT_DIRS[mods.type]);
 $("#mod-updates").onclick = async () => {
@@ -2170,6 +2231,7 @@ $("#d-copy").onclick = async () => {
   if (!go) return;
   try {
     const copy = await bridge.copyInstance(inst.id, confirmChecked);
+    toast(t("toast.copied", { name: copy.name }));
     resetMods();
     state.selected = copy.id;
     await refresh();
@@ -2179,6 +2241,234 @@ $("#d-copy").onclick = async () => {
     renderDetail();
   }
 };
+
+// ---------- Home: recently played + Minecraft news ----------
+
+let homeView = true;
+let homeSeen: string | null | undefined;
+let news: Awaited<ReturnType<Api["listNews"]>> | null = null;
+let newsError = "";
+
+$("#home-btn").onclick = () => {
+  homeView = true;
+  homeSeen = state.selected;
+  render();
+};
+
+function renderHome() {
+  const recent = [...state.instances].filter((i) => i.lastPlayed).sort((a, b) => b.lastPlayed!.localeCompare(a.lastPlayed!)).slice(0, 3);
+  const pool = recent.length ? recent : state.instances.slice(0, 3);
+  $("#recent-wrap").classList.toggle("hidden", !pool.length);
+  $("#recent").replaceChildren(
+    ...pool.map((inst) => {
+      const card = el("div", "recent-card");
+      const text = el("div", "grow");
+      text.append(
+        el("div", "name", inst.name),
+        el("div", "sub", `${inst.mcVersion} · ${loaderName(inst.loader)}`),
+        el("div", "sub faint", inst.lastPlayed ? t("meta.lastPlayed", { date: new Date(inst.lastPlayed).toLocaleDateString(tLocale()) }) : t("meta.never")),
+      );
+      const play = el("button", "btn btn-primary btn-small", inst.running ? t("play.running") : `▶ ${t("play.play")}`) as HTMLButtonElement;
+      play.disabled = !!inst.running || state.busy.has(inst.id);
+      play.onclick = (e) => {
+        e.stopPropagation();
+        select(inst.id);
+        startGame(inst.id);
+      };
+      card.onclick = () => select(inst.id);
+      card.append(text, play);
+      return card;
+    }),
+  );
+  $("#news-note").textContent = news ? "" : newsError || t("home.loading");
+  if (!news) {
+    if (!newsError) loadNews();
+    return;
+  }
+  $("#news").replaceChildren(
+    ...news.map((n) => {
+      const card = el("button", "news-card") as HTMLButtonElement;
+      card.type = "button";
+      if (n.image) {
+        // The picture slides in once it has loaded; a card whose picture fails simply has none.
+        const img = document.createElement("img");
+        img.alt = "";
+        img.onload = () => img.classList.add("loaded");
+        img.onerror = () => img.remove();
+        img.src = n.image;
+        card.append(img);
+      }
+      const body = el("div", "news-body");
+      body.append(el("div", "news-date", new Date(n.date).toLocaleDateString(tLocale(), { day: "numeric", month: "long" })), el("div", "news-title", n.title), el("div", "news-text", n.text));
+      card.append(body);
+      card.onclick = () => n.link && bridge.openLink(n.link);
+      return card;
+    }),
+  );
+}
+
+let newsLoading = false;
+async function loadNews() {
+  if (newsLoading) return;
+  newsLoading = true;
+  try {
+    news = await bridge.listNews();
+  } catch (err) {
+    newsError = t("home.newsFail");
+  } finally {
+    newsLoading = false;
+    if (homeView) renderHome();
+  }
+}
+
+// ---------- Mod details page ----------
+
+async function openDetails(inst: UiInstance, hit: ModHit) {
+  const dlg = $<HTMLDialogElement>("#details-dialog");
+  const type = mods.type;
+  $("#det-icon").replaceChildren(modIcon(hit.icon_url, hit.title));
+  $("#det-title").textContent = hit.title;
+  $("#det-sub").textContent = `${hit.author ? t("det.by", { name: hit.author }) + " · " : ""}${t("mods.stats", { n: compact(hit.downloads), date: new Date(hit.date_modified).toLocaleDateString(tLocale()) })}`;
+  $("#det-summary").textContent = hit.description;
+  $("#det-gallery").replaceChildren();
+  $("#det-text").textContent = t("home.loading");
+  const install = $<HTMLButtonElement>("#det-install");
+  const installed = mods.installedProjects.has(hit.project_id);
+  install.textContent = installed ? t("mods.isInstalled") : t("mods.install");
+  install.disabled = installed || mods.busy.has(hit.project_id);
+  install.onclick = async () => {
+    install.disabled = true;
+    install.textContent = t("mods.installing");
+    await installHit(inst, hit);
+    install.textContent = mods.installedProjects.has(hit.project_id) ? t("mods.isInstalled") : t("mods.install");
+  };
+  const page = $<HTMLButtonElement>("#det-page");
+  page.classList.add("hidden");
+  $("#det-x").onclick = () => dlg.close();
+  applyI18n(dlg);
+  dlg.showModal();
+  try {
+    const d = await bridge.projectDetails(hit.project_id, type);
+    if (d.author) $("#det-sub").textContent = `${t("det.by", { name: d.author })} · ${t("mods.stats", { n: compact(d.downloads), date: new Date(hit.date_modified).toLocaleDateString(tLocale()) })}`;
+    $("#det-gallery").replaceChildren(
+      ...d.gallery.map((url) => {
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = "";
+        img.loading = "lazy";
+        return img;
+      }),
+    );
+    $("#det-text").textContent = d.body || "";
+    page.classList.remove("hidden");
+    page.textContent = d.source === "curseforge" ? t("det.cfPage") : t("det.page");
+    page.onclick = () => bridge.openLink(d.pageUrl);
+  } catch (err) {
+    $("#det-text").textContent = errText(err);
+  }
+}
+
+// ---------- Select many (installed list) ----------
+
+function renderBulkBar() {
+  const on = mods.selecting && mods.view === "installed";
+  $("#bulk-bar").classList.toggle("hidden", !on);
+  if (!on) return;
+  const n = mods.picked.size;
+  $("#bulk-count").textContent = t("bulk.count", { n });
+  $<HTMLInputElement>("#bulk-all").checked = n > 0 && n === mods.installed.length;
+  for (const id of ["bulk-on", "bulk-off", "bulk-update", "bulk-remove"]) $<HTMLButtonElement>(`#${id}`).disabled = n === 0 || !!current()?.running;
+}
+$("#mod-select").onclick = () => {
+  mods.selecting = !mods.selecting;
+  mods.picked.clear();
+  renderMods();
+};
+$<HTMLInputElement>("#bulk-all").onchange = (e) => {
+  mods.picked = (e.target as HTMLInputElement).checked ? new Set(mods.installed.map((m) => m.filename)) : new Set();
+  renderMods();
+};
+async function bulk(kind: "on" | "off" | "update" | "remove") {
+  const inst = current();
+  if (!inst || !mods.picked.size) return;
+  const files = [...mods.picked];
+  const type = mods.type;
+  if (kind === "remove" && !(await askConfirm({ title: t("bulk.removeTitle", { n: files.length }), text: t(`confirm.removeText.${type}`), ok: t("confirm.remove"), danger: true }))) return;
+  let done = 0;
+  for (const f of files) {
+    try {
+      if (kind === "on" || kind === "off") await bridge.setContentEnabled(inst.id, type, f, kind === "on");
+      if (kind === "remove") await bridge.removeContent(inst.id, type, f);
+      if (kind === "update") {
+        if (mods.updates[f] === undefined) Object.assign(mods.updates, await bridge.checkContentUpdates(inst.id, type));
+        if (mods.updates[f] === undefined) continue;
+        await bridge.updateContent(inst.id, type, f);
+        delete mods.updates[f];
+      }
+      done++;
+    } catch {
+      /* counted as not done */
+    }
+  }
+  mods.picked.clear();
+  if (kind === "remove") mods.selecting = false;
+  await refreshInstalled();
+  renderMods();
+  toast(t(`bulk.done.${kind}`, { n: done }));
+}
+$("#bulk-on").onclick = () => bulk("on");
+$("#bulk-off").onclick = () => bulk("off");
+$("#bulk-update").onclick = () => bulk("update");
+$("#bulk-remove").onclick = () => bulk("remove");
+
+// ---------- Toasts ----------
+
+function toast(text: string, kind: "good" | "error" = "good") {
+  const box = el("div", `toast ${kind}`);
+  box.append(el("span", "toast-ico", kind === "good" ? "✓" : "!"), el("span", "", text));
+  $("#toasts").append(box);
+  setTimeout(() => box.classList.add("out"), 3200);
+  setTimeout(() => box.remove(), 3600);
+}
+
+// ---------- Right-click menu on instances ----------
+
+const ctx = $("#ctx-menu");
+function openInstanceMenu(inst: UiInstance, x: number, y: number) {
+  const items: [string, () => void, string?][] = [
+    [`▶  ${t("play.play")}`, () => (select(inst.id), startGame(inst.id))],
+    ...(inst.loader !== "vanilla" ? ([[`🛟  ${t("safe.button")}`, () => (select(inst.id), $("#d-safe").click())]] as [string, () => void][]) : []),
+    [`🥔  ${t("detail.boost").replace(/^🥔\s*/, "")}`, () => (select(inst.id), $("#d-boost").click())],
+    [`⧉  ${t("detail.copy")}`, () => (select(inst.id), $("#d-copy").click())],
+    [`✎  ${t("detail.edit")}`, () => (select(inst.id), openInstanceDialog(state.instances.find((i) => i.id === inst.id)!))],
+    [`📁  ${t("detail.folder")}`, () => bridge.openFolder(inst.id)],
+    [`🗑  ${t("detail.delete")}`, () => (select(inst.id), $("#d-delete").click()), "danger"],
+  ];
+  ctx.replaceChildren(
+    ...items.map(([label, fn, cls]) => {
+      const b = el("button", `ctx-item${cls ? " " + cls : ""}`, label) as HTMLButtonElement;
+      b.type = "button";
+      b.disabled = !!inst.running && !label.includes("📁");
+      b.onclick = () => {
+        closeMenu();
+        fn();
+      };
+      return b;
+    }),
+  );
+  ctx.classList.remove("hidden");
+  const r = ctx.getBoundingClientRect();
+  ctx.style.left = `${Math.min(x, innerWidth - r.width - 8)}px`;
+  ctx.style.top = `${Math.min(y, innerHeight - r.height - 8)}px`;
+}
+function closeMenu() {
+  ctx.classList.add("hidden");
+}
+document.addEventListener("pointerdown", (e) => {
+  if (!ctx.classList.contains("hidden") && !ctx.contains(e.target as Node)) closeMenu();
+});
+document.addEventListener("keydown", (e) => e.key === "Escape" && closeMenu());
+window.addEventListener("blur", closeMenu);
 
 // ---------- Performance boost ----------
 
