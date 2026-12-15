@@ -146,8 +146,10 @@ interface Api {
   onModpackProgress(cb: (p: { stage: string; done: number; total: number }) => void): void;
   takeOpenedFiles(): Promise<string[]>;
   onFilesOpened(cb: () => void): void;
+  onManualList(cb: (p: { instanceId: string; instance: string; items: { name: string; url: string; fileName: string }[] }) => void): void;
+  onManualFound(cb: (p: { instanceId: string; name: string; left: number }) => void): void;
   inspectFile(file: string): Promise<OpenedFile>;
-  installFile(file: string, id: string | null): Promise<{ instance?: UiInstance; kind?: ContentType; name?: string; replaced?: string[]; manual?: { name: string; url: string }[] }>;
+  installFile(file: string, id: string | null): Promise<{ instance?: UiInstance; kind?: ContentType; name?: string; replaced?: string[]; manual?: number }>;
   checkMods(id: string): Promise<ModIssue[]>;
   listShots(): Promise<{ instanceId: string; instance: string; file: string; time: number; thumb: string }[]>;
   viewShot(id: string, file: string): Promise<string>;
@@ -1823,19 +1825,6 @@ function showFileDialog(file: string): Promise<void> {
         $("#file-ask").classList.add("hidden");
         $("#file-progress-wrap").classList.add("hidden");
         let text = isPack ? t("file.packDone", { instance: instName }) : t("file.done", { name: res.name ?? info.name, instance: instName });
-        if (res.manual?.length) {
-          // Files the author only allows from curseforge.com: one button each to the official page.
-          text += " " + t("file.packManual", { n: res.manual.length });
-          for (const m of res.manual) {
-            const row = el("button", "file-row") as HTMLButtonElement;
-            row.type = "button";
-            const name = el("div", "grow");
-            name.append(el("div", "name", m.name), el("div", "sub", "curseforge.com"));
-            row.append(name, el("span", "fit bad", t("file.getIt")));
-            row.onclick = () => bridge.openCurseForge(m.url);
-            list.append(row);
-          }
-        }
         if (res.replaced?.length) text += " " + t("file.replaced");
         if (kind === "mod" && target && info.fits[target] !== "ok" && info.fits[target] !== null) text += " " + t("file.mightFail");
         say(text, "good");
@@ -1843,6 +1832,7 @@ function showFileDialog(file: string): Promise<void> {
         cancel.textContent = t("file.close");
         cancel.disabled = false;
         if (!isPack && res.kind) showTab(res.kind);
+        if (res.manual) finish(); // the "download these by hand" window takes over
       } catch (err) {
         $("#file-progress-wrap").classList.add("hidden");
         say(t("file.failed", { msg: errText(err) }), "error");
@@ -2154,6 +2144,63 @@ $("#d-boost").onclick = async () => {
     }
   };
 };
+
+// ---------- CurseForge files to download by hand (the launcher sorts them in) ----------
+
+const manualDialog = $<HTMLDialogElement>("#manual-dialog");
+let manualItems: { name: string; url: string; fileName: string; done: boolean }[] = [];
+let manualInstance = "";
+
+function renderManual() {
+  const left = manualItems.filter((m) => !m.done).length;
+  $("#manual-text").textContent = left ? t("manual.text", { n: left, instance: $("#manual-title").dataset.instance ?? "" }) : t("manual.allDone");
+  $("#manual-text").className = `check-text${left ? "" : " good"}`;
+  $("#manual-list").replaceChildren(
+    ...manualItems.map((m) => {
+      const li = el("li");
+      const body = el("div", "grow");
+      body.append(el("div", "what", m.name), el("div", "why", m.done ? t("manual.added") : m.fileName));
+      li.append(el("span", "ico", m.done ? "✅" : "⏳"), body);
+      if (!m.done) {
+        const b = el("button", "btn btn-small", t("manual.open")) as HTMLButtonElement;
+        b.type = "button";
+        b.onclick = () => bridge.openCurseForge(m.url);
+        li.append(b);
+      }
+      return li;
+    }),
+  );
+  $("#manual-all").classList.toggle("hidden", !left);
+}
+
+bridge.onManualList((p) => {
+  manualInstance = p.instanceId;
+  manualItems = p.items.map((i) => ({ ...i, done: false }));
+  $("#manual-title").dataset.instance = p.instance;
+  applyI18n(manualDialog);
+  renderManual();
+  if (!manualDialog.open) manualDialog.showModal();
+});
+bridge.onManualFound((p) => {
+  if (p.instanceId !== manualInstance) return;
+  const item = manualItems.find((m) => m.name === p.name && !m.done);
+  if (item) item.done = true;
+  renderManual();
+  if (state.selected === p.instanceId) {
+    refreshCounts();
+    if (activeTab !== "log") {
+      resetMods();
+      loadMods();
+    }
+  }
+});
+$("#manual-all").onclick = async () => {
+  for (const m of manualItems.filter((x) => !x.done)) {
+    await bridge.openCurseForge(m.url);
+    await new Promise((r) => setTimeout(r, 400)); // let the browser keep up
+  }
+};
+$("#manual-close").onclick = () => manualDialog.close();
 
 // ---------- Pre-launch mod check ----------
 

@@ -1054,3 +1054,8 @@ button.by-link:hover { color: var(--text); text-decoration-color: currentColor; 
 .skin-arms { align-self: center; display: flex; gap: 8px; }
 .skin-row { display: flex; gap: 8px; }
 .skin-row input { flex: 1; }
+
+#manual-dialog { width: 500px; }
+#manual-dialog .check-list li { align-items: center; }
+#manual-dialog .confirm-actions .btn { min-width: 0; flex: 1; }
+.check-text.good { color: #8ff0a8; }

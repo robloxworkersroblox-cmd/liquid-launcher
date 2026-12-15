@@ -4,7 +4,7 @@ import AdmZip from "adm-zip";
 import { Paths } from "./core/paths";
 import { downloadAll, downloadFile, DownloadTask } from "./core/http";
 import { Instance, LoaderType, Store } from "./core/instances";
-import { API, ContentManager, ContentType, mrGet, MrVersion, SearchHit, SearchParams, searchQuery } from "./modrinth";
+import { API, ContentManager, ContentType, HEADERS, mrGet, MrVersion, SearchHit, SearchParams, searchQuery } from "./modrinth";
 import { cfDownloadAllowed, cfPageUrl, cfSha1, curseforgeAvailable, getCfFiles, getCfMods } from "./curseforge";
 
 /*
@@ -26,11 +26,25 @@ interface CfManifest {
 const CF_CLASS_TYPE: Record<number, ContentType> = { 6: "mod", 12: "resourcepack", 6552: "shader" };
 const TYPE_DIR: Record<ContentType, string> = { mod: "mods", resourcepack: "resourcepacks", shader: "shaderpacks" };
 
+/** A CurseForge file the user has to download from curseforge.com themselves. */
+export interface ManualFile {
+  name: string;
+  url: string;
+  fileName: string;
+  sha1?: string;
+  size: number;
+  type: ContentType;
+  modId: number;
+  fileId: number;
+}
+
 export interface PackResult {
   instance: Instance;
-  /** CurseForge files the author only allows from curseforge.com. */
-  manual: { name: string; url: string }[];
+  /** CurseForge files the author only allows from curseforge.com (and that aren't on Modrinth). */
+  manual: ManualFile[];
 }
+
+const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /*
  * Modrinth modpacks (.mrpack): a zip holding modrinth.index.json (game version, loader,
@@ -131,7 +145,7 @@ export class ModpackInstaller {
     const name = manifest.name || path.basename(file, path.extname(file));
     let instance = this.store.create({ name: name.slice(0, 48), mcVersion: mc, loader, loaderVersion });
     const gameDir = this.paths.instanceGameDir(instance.id);
-    const manual: PackResult["manual"] = [];
+    const manual: ManualFile[] = [];
     try {
       progress("Reading modpack", 0, 1);
       const wanted = manifest.files.filter((f) => f.required !== false);
@@ -148,7 +162,7 @@ export class ModpackInstaller {
         const type = CF_CLASS_TYPE[mod.classId ?? 6];
         if (!type) continue; // worlds, addons… nothing to put in a game folder
         if (!cfDownloadAllowed(mod, f)) {
-          manual.push({ name: mod.name, url: cfPageUrl(type, mod, f.id) });
+          manual.push({ name: mod.name, url: cfPageUrl(type, mod, f.id), fileName: path.basename(f.fileName), sha1: cfSha1(f), size: f.fileLength, type, modId: mod.id, fileId: f.id });
           continue;
         }
         const filename = path.basename(f.fileName);
@@ -156,6 +170,13 @@ export class ModpackInstaller {
         record.push({ type, filename, modId: mod.id, fileId: f.id });
       }
       await downloadAll(tasks, (d, t) => progress("Downloading modpack files", d, t), 8);
+
+      // Files CurseForge won't let us download: many are on Modrinth too, so get them there.
+      if (manual.length) {
+        progress("Finding the rest on Modrinth", 0, manual.length);
+        const left = await this.fromModrinth(instance, gameDir, manual, progress);
+        manual.splice(0, manual.length, ...left);
+      }
 
       const prefix = `${(manifest.overrides || "overrides").replace(/\/+$/, "")}/`;
       const entries = zip.getEntries().filter((e) => e.entryName.startsWith(prefix) && !e.isDirectory);
@@ -167,6 +188,7 @@ export class ModpackInstaller {
       });
 
       progress("Finishing up", 0, 1);
+      await this.content.identify(instance).catch(() => 0); // names for files that came from Modrinth
       for (const r of record) {
         try {
           this.content.recordCurseForge(instance, r.type, r.filename, r.modId, r.fileId);
@@ -181,6 +203,53 @@ export class ModpackInstaller {
       this.store.delete(instance.id);
       throw err;
     }
+  }
+
+  /**
+   * Gets blocked CurseForge files from Modrinth instead: first the exact same file (by hash),
+   * then, for mods, the same project's version for this instance. Returns what's still missing.
+   */
+  private async fromModrinth(instance: Instance, gameDir: string, files: ManualFile[], progress: Progress): Promise<ManualFile[]> {
+    const left: ManualFile[] = [];
+    let exact: Record<string, MrVersion> = {};
+    try {
+      const hashes = files.map((f) => f.sha1).filter(Boolean);
+      const res = await fetch(`${API}/version_files`, {
+        method: "POST",
+        headers: { ...HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify({ hashes, algorithm: "sha1" }),
+      });
+      if (res.ok) exact = (await res.json()) as Record<string, MrVersion>;
+    } catch {
+      /* Modrinth unreachable: try by name below */
+    }
+    const tasks: DownloadTask[] = [];
+    let done = 0;
+    for (const f of files) {
+      const v = f.sha1 ? exact[f.sha1] : undefined;
+      const file = v?.files.find((x) => x.hashes.sha1 === f.sha1);
+      if (file) {
+        tasks.push({ url: file.url, dest: safeJoin(gameDir, `${TYPE_DIR[f.type]}/${path.basename(file.filename)}`), sha1: file.hashes.sha1, size: file.size });
+        continue;
+      }
+      // Same mod by name: Modrinth slugs usually match CurseForge ones.
+      let got = false;
+      if (f.type === "mod") {
+        try {
+          const slug = new URL(f.url).pathname.split("/")[3];
+          const p = slug ? await mrGet<{ id: string; title: string; project_type: string }>(`${API}/project/${encodeURIComponent(slug)}`) : null;
+          if (p && p.project_type === "mod" && norm(p.title) === norm(f.name) && (await this.content.compatible(instance, "mod", p.id))) {
+            got = (await this.content.install(instance, "mod", p.id, () => {})).installed.length > 0;
+          }
+        } catch {
+          /* not on Modrinth */
+        }
+      }
+      if (!got) left.push(f);
+      progress("Finding the rest on Modrinth", ++done, files.length);
+    }
+    if (tasks.length) await downloadAll(tasks, (d, t) => progress("Downloading from Modrinth", d, t), 8);
+    return left;
   }
 
   /** Installs a .mrpack file from disk as a new instance. */

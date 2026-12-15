@@ -20,6 +20,8 @@ import { inspectFile } from "./modfiles";
 import { filesFromArgs, registerFileTypes } from "./filetypes";
 import { Booster } from "./boost";
 import { Media } from "./media";
+import { DownloadWatcher } from "./downloads";
+import { PackResult } from "./modpacks";
 
 const paths = new Paths(path.join(app.getPath("appData"), ".blocklauncher")); // folder name kept so existing instances and worlds stay
 paths.ensure();
@@ -30,6 +32,15 @@ const servers = new ServerStore(paths);
 const checker = new ModChecker(content);
 const booster = new Booster(store, content);
 const media = new Media(paths, store);
+const watcher = new DownloadWatcher(app.getPath("downloads"), content, (instanceId, name, left) =>
+  send("manual:found", { instanceId, name, left }),
+);
+/** Blocked CurseForge files: show the "download these" window and watch Downloads for them. */
+function needManual(r: PackResult) {
+  if (!r.manual.length) return;
+  watcher.add(r.instance, r.manual);
+  send("manual:list", { instanceId: r.instance.id, instance: r.instance.name, items: r.manual.map((m) => ({ name: m.name, url: m.url, fileName: m.fileName })) });
+}
 const discord = new DiscordPresence(DISCORD_CLIENT_ID);
 /** What each running game is, for Discord ("Minecraft 1.21.4 · Fabric", "On play.example.net"). */
 const playing = new Map<string, { details: string; state?: string; startedAt: number }>();
@@ -141,7 +152,7 @@ ipcMain.handle("modpacks:import", async () => {
   const file = res.filePaths[0];
   if (inspectFile(file).kind === "cfmodpack") {
     const r = await modpacks.installCurseForgeFile(file, packProgress);
-    for (const m of r.manual.slice(0, 3)) shell.openExternal(m.url);
+    needManual(r);
     return r.instance;
   }
   return modpacks.installFromFile(file, {}, packProgress);
@@ -178,7 +189,11 @@ ipcMain.handle("files:inspect", (_e, file: string) => {
 ipcMain.handle("files:install", async (_e, file: string, id: string | null) => {
   const info = inspectFile(allowed(file));
   if (info.kind === "modpack") return { instance: await modpacks.installFromFile(info.path, {}, packProgress) };
-  if (info.kind === "cfmodpack") return modpacks.installCurseForgeFile(info.path, packProgress);
+  if (info.kind === "cfmodpack") {
+    const r = await modpacks.installCurseForgeFile(info.path, packProgress);
+    needManual(r);
+    return { instance: r.instance, manual: r.manual.length };
+  }
   if (!id) throw new Error("Pick an instance");
   return checker.installFile(info.path, store.get(id));
 });

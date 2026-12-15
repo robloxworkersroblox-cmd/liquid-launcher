@@ -10,6 +10,20 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.9.2",
+    date: "2026-12-15",
+    notes: {
+      en: [
+        "CurseForge modpacks: files only allowed on curseforge.com are now taken from Modrinth when the same mod is there",
+        "For the rest: one \"Open all pages\" button, and the launcher picks each download up from your Downloads folder and puts it in place by itself",
+      ],
+      ru: [
+        "Модпаки CurseForge: файлы, которые можно скачать только на curseforge.com, теперь берутся с Modrinth, если там есть тот же мод",
+        "Для остальных: кнопка «Открыть все страницы», а лаунчер сам находит скачанные файлы в папке «Загрузки» и кладёт их куда нужно",
+      ],
+    },
+  },
+  {
     version: "0.9.1",
     date: "2026-12-15",
     notes: {

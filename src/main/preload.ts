@@ -51,6 +51,8 @@ contextBridge.exposeInMainWorld("api", {
   boostApply: (id: string) => ipcRenderer.invoke("boost:apply", id),
   checkMods: (id: string) => ipcRenderer.invoke("mods:check", id),
   fixMods: (id: string) => ipcRenderer.invoke("mods:fix", id),
+  onManualList: (cb: (p: any) => void) => on("manual:list", cb),
+  onManualFound: (cb: (p: any) => void) => on("manual:found", cb),
   onModpackProgress: (cb: (p: any) => void) => on("modpack:progress", cb),
   msSignInInfo: () => ipcRenderer.invoke("app:msSignIn"),
   appInfo: () => ipcRenderer.invoke("app:info"),
