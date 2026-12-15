@@ -3,7 +3,7 @@ import path from "path";
 import AdmZip from "adm-zip";
 import { Instance } from "./core/instances";
 import { API, ContentManager, ContentType, HEADERS } from "./modrinth";
-import { FileInfo, inspectFile, loaderFits, mcLabel, mcMatches, ModMeta, readModMeta } from "./modfiles";
+import { FileInfo, inspectFile, loaderFits, mcLabel, mcMatches, ModMeta, readModMeta, Variant, variantFor } from "./modfiles";
 
 /**
  * The pre-launch check ("these mods won't work, fix it?") and installing files
@@ -12,8 +12,8 @@ import { FileInfo, inspectFile, loaderFits, mcLabel, mcMatches, ModMeta, readMod
 
 export type ModIssue =
   | { kind: "noloader"; count: number }
-  | { kind: "loader"; file: string; name: string; loaders: string[] }
-  | { kind: "version"; file: string; name: string; wants: string }
+  | { kind: "loader"; file: string; name: string; loaders: string[]; id?: string }
+  | { kind: "version"; file: string; name: string; wants: string; id?: string }
   | { kind: "missing"; id: string; name: string; neededBy: string[]; fixable: boolean };
 
 export interface FixResult {
@@ -143,31 +143,32 @@ export class ModChecker {
     if (instance.loader === "vanilla") return [{ kind: "noloader", count: mods.length }];
 
     const issues: ModIssue[] = [];
-    const working: { file: string; meta: ModMeta }[] = [];
+    const working: { file: string; meta: ModMeta; v: Variant }[] = [];
     for (const { file, meta } of mods) {
       if (!meta) continue; // libraries without metadata: nothing to judge
-      const name = meta.name || file;
-      if (!loaderFits(meta, instance.loader, instance.mcVersion)) {
-        issues.push({ kind: "loader", file, name, loaders: meta.loaders.filter((l) => l !== "quilt" || !meta.loaders.includes("fabric")) });
+      const name = (meta.name || file).trim();
+      const v = variantFor(meta, instance.loader, instance.mcVersion);
+      if (!v) {
+        issues.push({ kind: "loader", file, name, id: meta.ids[0], loaders: meta.loaders.filter((l) => l !== "quilt" || !meta.loaders.includes("fabric")) });
         continue;
       }
-      if (mcMatches(meta.mc, meta.mcStyle, instance.mcVersion) === false) {
-        issues.push({ kind: "version", file, name, wants: mcLabel(meta.mc) });
+      if (mcMatches(v.mc, v.mcStyle, instance.mcVersion) === false) {
+        issues.push({ kind: "version", file, name, id: v.ids[0], wants: mcLabel(v.mc) });
         continue;
       }
-      working.push({ file, meta });
+      working.push({ file, meta, v });
     }
 
     // Missing dependencies, counted only for mods that will actually load.
-    const provided = new Set(working.flatMap((m) => m.meta.ids));
+    const provided = new Set(working.flatMap((m) => m.v.ids));
     // Quilt's Fabric API (QFAPI) stands in for Fabric API.
     if (provided.has("quilted_fabric_api")) provided.add("fabric-api");
     const needed = new Map<string, string[]>();
     for (const m of working) {
-      for (const dep of m.meta.deps) {
+      for (const dep of m.v.deps) {
         const key = /^fabric-.+-v\d+$/.test(dep) || dep === "fabric-api-base" || dep === "fabric" ? "fabric-api" : dep;
         if (provided.has(dep) || provided.has(key)) continue;
-        needed.set(key, [...(needed.get(key) ?? []), m.meta.name || m.file]);
+        needed.set(key, [...(needed.get(key) ?? []), (m.meta.name || m.file).trim()]);
       }
     }
     await Promise.all(
@@ -195,12 +196,16 @@ export class ModChecker {
       const item = this.content.list(instance, "mod").find((m) => m.filename === issue.file && m.enabled);
       if (!item) continue;
       let replaced = false;
-      if (item.meta) {
+      // Known file → its project; otherwise look the mod up by its id (works even if the hash lookup is down).
+      const projectId = item.meta?.projectId ?? (issue.id ? (await this.project(issue.id))?.id : undefined);
+      if (projectId) {
         try {
-          const r = await this.content.install(instance, "mod", item.meta.projectId, log);
+          const r = await this.content.install(instance, "mod", projectId, log);
           result.manual.push(...r.manual);
           // Replaced only if the old file is gone (the site may still list the same file as compatible).
-          replaced = !r.manual.length && !fs.existsSync(path.join(this.content.folder(instance, "mod"), issue.file));
+          const oldFile = path.join(this.content.folder(instance, "mod"), issue.file);
+          replaced = !r.manual.length && (!fs.existsSync(oldFile) || r.installed.length > 0);
+          if (replaced && fs.existsSync(oldFile)) this.content.setEnabled(instance, "mod", issue.file, false); // the working version is in; keep the old one off
         } catch (err) {
           log(`No working version of ${issue.name}: ${(err as Error).message}`);
         }
@@ -237,8 +242,9 @@ export class ModChecker {
   fitFor(info: FileInfo, instance: Instance): Fit {
     if (info.kind !== "mod" || !info.mod) return info.kind === "unknown" ? null : "ok";
     if (instance.loader === "vanilla") return "noloader";
-    if (!loaderFits(info.mod, instance.loader, instance.mcVersion)) return "loader";
-    if (mcMatches(info.mod.mc, info.mod.mcStyle, instance.mcVersion) === false) return "version";
+    const v = variantFor(info.mod, instance.loader, instance.mcVersion);
+    if (!v) return "loader";
+    if (mcMatches(v.mc, v.mcStyle, instance.mcVersion) === false) return "version";
     return "ok";
   }
 

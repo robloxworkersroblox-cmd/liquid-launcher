@@ -29,6 +29,8 @@
     <button id="new-instance" class="btn btn-ghost wide" data-i18n="side.newInstance">+ New instance</button>
     <button id="open-modpacks" class="btn btn-ghost wide" data-i18n="side.modpacks">Modpacks</button>
     <button id="open-servers" class="btn btn-ghost wide" data-i18n="side.servers">Servers</button>
+    <button id="open-shots" class="btn btn-ghost wide" data-i18n="side.shots">Screenshots</button>
+    <button id="open-skin" class="btn btn-ghost wide" data-i18n="side.skin">Skin</button>
     <button id="open-settings" class="btn btn-ghost wide" data-i18n="side.settings">Settings</button>
   </aside>
 
@@ -46,6 +48,7 @@
           <div id="d-meta" class="meta"></div>
         </div>
         <div class="actions">
+          <button id="d-boost" class="btn btn-ghost" data-i18n="detail.boost">⚡ Boost FPS</button>
           <button id="d-folder" class="btn btn-ghost" data-i18n="detail.folder">Open folder</button>
           <button id="d-edit" class="btn btn-ghost" data-i18n="detail.edit">Edit</button>
           <button id="d-delete" class="btn btn-ghost danger" data-i18n="detail.delete">Delete</button>
@@ -356,6 +359,67 @@
       <div class="confirm-actions">
         <button type="button" id="file-cancel" class="btn btn-ghost" data-i18n="common.cancel">Cancel</button>
         <button type="button" id="file-ok" class="btn btn-primary" data-i18n="file.install">Install</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Screenshots gallery -->
+  <dialog id="shots-dialog" aria-labelledby="shots-title">
+    <div class="shots-body">
+      <div class="modpacks-head">
+        <h2 id="shots-title" data-i18n="shots.title">Screenshots</h2>
+        <select id="shots-filter"></select>
+      </div>
+      <p id="shots-empty" class="check-text hidden" data-i18n="shots.empty">No screenshots yet. Press F2 in Minecraft to take one.</p>
+      <div id="shots-grid" class="shots-grid"></div>
+      <div class="dialog-actions"><span class="grow"></span><button type="button" id="shots-close" class="btn btn-ghost" data-i18n="file.close">Done</button></div>
+    </div>
+  </dialog>
+  <dialog id="shot-view" class="shot-view">
+    <img id="shot-img" alt="" />
+    <div class="shot-bar">
+      <span id="shot-name" class="grow"></span>
+      <button type="button" id="shot-copy" class="btn btn-small" data-i18n="shots.copy">Copy</button>
+      <button type="button" id="shot-show" class="btn btn-small" data-i18n="shots.show">Show in folder</button>
+      <button type="button" id="shot-delete" class="btn btn-small btn-danger" data-i18n="shots.delete">Delete</button>
+      <button type="button" id="shot-close" class="btn btn-small btn-primary" data-i18n="file.close">Done</button>
+    </div>
+  </dialog>
+
+  <!-- Skin -->
+  <dialog id="skin-dialog" aria-labelledby="skin-title">
+    <div class="check-body">
+      <h2 id="skin-title" data-i18n="skin.title">Skin</h2>
+      <div id="skin-stage" class="skin-stage"><div id="skin-model" class="skin-model"></div></div>
+      <div class="skin-arms">
+        <button type="button" id="skin-classic" class="btn btn-small" data-i18n="skin.classic">Classic arms</button>
+        <button type="button" id="skin-slim" class="btn btn-small" data-i18n="skin.slim">Slim arms</button>
+      </div>
+      <div class="skin-row">
+        <input id="skin-name" type="text" maxlength="16" data-i18n-placeholder="skin.playerName" />
+        <button type="button" id="skin-get" class="btn btn-small" data-i18n="skin.get">Copy skin</button>
+      </div>
+      <p id="skin-msg" class="file-msg" data-i18n="skin.note">Offline, only you see this preview. Other players see your skin only with a Microsoft account.</p>
+      <div class="confirm-actions">
+        <button type="button" id="skin-file" class="btn btn-ghost" data-i18n="skin.file">Choose skin file…</button>
+        <button type="button" id="skin-close" class="btn btn-primary" data-i18n="file.close">Done</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Performance boost -->
+  <dialog id="boost-dialog" aria-labelledby="boost-title">
+    <div class="check-body">
+      <h2 id="boost-title" data-i18n="boost.title">⚡ Performance boost</h2>
+      <p id="boost-text" class="check-text"></p>
+      <ul id="boost-list" class="check-list"></ul>
+      <div id="boost-progress-wrap" class="pack-progress hidden">
+        <div class="progress"><div class="bar indeterminate"></div></div>
+      </div>
+      <p id="boost-msg" class="file-msg hidden"></p>
+      <div class="confirm-actions">
+        <button type="button" id="boost-cancel" class="btn btn-ghost" data-i18n="common.cancel">Cancel</button>
+        <button type="button" id="boost-ok" class="btn btn-primary" data-i18n="boost.apply">Boost</button>
       </div>
     </div>
   </dialog>

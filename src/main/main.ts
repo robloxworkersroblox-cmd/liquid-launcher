@@ -18,6 +18,8 @@ import { pingServer, resolveAddress, SavedServer, ServerStore } from "./servers"
 import { ModChecker } from "./modcheck";
 import { inspectFile } from "./modfiles";
 import { filesFromArgs, registerFileTypes } from "./filetypes";
+import { Booster } from "./boost";
+import { Media } from "./media";
 
 const paths = new Paths(path.join(app.getPath("appData"), ".blocklauncher")); // folder name kept so existing instances and worlds stay
 paths.ensure();
@@ -26,6 +28,8 @@ const content = new ContentManager(paths);
 const modpacks = new ModpackInstaller(paths, store, content);
 const servers = new ServerStore(paths);
 const checker = new ModChecker(content);
+const booster = new Booster(store, content);
+const media = new Media(paths, store);
 const discord = new DiscordPresence(DISCORD_CLIENT_ID);
 /** What each running game is, for Discord ("Minecraft 1.21.4 · Fabric", "On play.example.net"). */
 const playing = new Map<string, { details: string; state?: string; startedAt: number }>();
@@ -131,10 +135,16 @@ const packProgress = (stage: string, done: number, total: number) => send("modpa
 ipcMain.handle("modpacks:search", (_e, params: SearchParams) => searchModpacks(params));
 ipcMain.handle("modpacks:install", (_e, projectId: string) => modpacks.installFromProject(projectId, packProgress));
 ipcMain.handle("modpacks:import", async () => {
-  const opts: Electron.OpenDialogOptions = { properties: ["openFile"], filters: [{ name: "Modrinth modpack", extensions: ["mrpack"] }] };
+  const opts: Electron.OpenDialogOptions = { properties: ["openFile"], filters: [{ name: "Modpack", extensions: ["mrpack", "zip"] }] };
   const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
   if (res.canceled || !res.filePaths[0]) return null;
-  return modpacks.installFromFile(res.filePaths[0], {}, packProgress);
+  const file = res.filePaths[0];
+  if (inspectFile(file).kind === "cfmodpack") {
+    const r = await modpacks.installCurseForgeFile(file, packProgress);
+    for (const m of r.manual.slice(0, 3)) shell.openExternal(m.url);
+    return r.instance;
+  }
+  return modpacks.installFromFile(file, {}, packProgress);
 });
 
 // ---------- Files opened with the launcher ("Open with", double-click) ----------
@@ -168,9 +178,29 @@ ipcMain.handle("files:inspect", (_e, file: string) => {
 ipcMain.handle("files:install", async (_e, file: string, id: string | null) => {
   const info = inspectFile(allowed(file));
   if (info.kind === "modpack") return { instance: await modpacks.installFromFile(info.path, {}, packProgress) };
+  if (info.kind === "cfmodpack") return modpacks.installCurseForgeFile(info.path, packProgress);
   if (!id) throw new Error("Pick an instance");
   return checker.installFile(info.path, store.get(id));
 });
+
+// Screenshots gallery and skin.
+ipcMain.handle("shots:list", () => media.listShots());
+ipcMain.handle("shots:view", (_e, id: string, file: string) => media.viewShot(id, file));
+ipcMain.handle("shots:copy", (_e, id: string, file: string) => media.copyShot(id, file));
+ipcMain.handle("shots:show", (_e, id: string, file: string) => media.showShot(id, file));
+ipcMain.handle("shots:delete", (_e, id: string, file: string) => media.deleteShot(id, file));
+ipcMain.handle("skin:get", () => media.skin());
+ipcMain.handle("skin:pick", async () => {
+  const opts: Electron.OpenDialogOptions = { properties: ["openFile"], filters: [{ name: "Skin", extensions: ["png"] }] };
+  const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+  if (res.canceled || !res.filePaths[0]) return null;
+  return media.saveSkin(fs.readFileSync(res.filePaths[0]));
+});
+ipcMain.handle("skin:player", (_e, name: string) => media.skinFromPlayer(String(name)));
+
+// Performance boost: FPS mods that fit + memory picked for this PC.
+ipcMain.handle("boost:plan", (_e, id: string) => booster.plan(store.get(id)));
+ipcMain.handle("boost:apply", (_e, id: string) => booster.apply(store.get(id), contentLog(id)));
 
 // The pre-launch check: wrong loader, wrong Minecraft version, missing required mods.
 ipcMain.handle("mods:check", (_e, id: string) => checker.check(store.get(id)));

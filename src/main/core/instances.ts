@@ -44,6 +44,8 @@ export interface Settings {
   msClientId: string;
   /** "system" follows Windows; otherwise a language code such as "en" or "ru". */
   language: string;
+  /** Arm shape of the player's skin, for the skin preview. */
+  skinSlim?: boolean;
 }
 
 const DEFAULT_SETTINGS: Settings = {

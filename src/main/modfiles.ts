@@ -11,18 +11,29 @@ import { LoaderType } from "./core/instances";
 
 export type FileKind = "mod" | "resourcepack" | "shader" | "modpack" | "cfmodpack" | "unknown";
 
-export interface ModMeta {
-  /** Mod ids this jar provides (its own, "provides", and jars bundled inside it). */
+type ModLoader = Exclude<LoaderType, "vanilla">;
+
+/** What one loader sees in a jar. Multi-loader jars carry a separate one per loader. */
+export interface Variant {
+  /** Mod ids provided (own, "provides", and bundled jars). */
   ids: string[];
-  name?: string;
-  version?: string;
-  /** Loaders the jar has metadata for. */
-  loaders: Exclude<LoaderType, "vanilla">[];
   /** Minecraft version requirement, as written by the mod ("~1.21", "[1.20.1,1.21)"). */
   mc?: string;
   mcStyle?: "fabric" | "maven" | "plain";
   /** Required mods (by id). */
   deps: string[];
+}
+
+export interface ModMeta {
+  name?: string;
+  version?: string;
+  /** Loaders the jar has metadata for. */
+  loaders: ModLoader[];
+  variants: Partial<Record<ModLoader, Variant>>;
+  /** All ids from every variant, and the first variant's requirement (for display). */
+  ids: string[];
+  mc?: string;
+  mcStyle?: Variant["mcStyle"];
 }
 
 export interface FileInfo {
@@ -76,30 +87,31 @@ export function inspectFile(file: string): FileInfo {
 export function readModMeta(zip: AdmZip, depth = 0): ModMeta | null {
   const text = (n: string) => {
     const e = zip.getEntry(n);
-    return e ? e.getData().toString("utf8").replace(/^﻿/, "") : null;
+    return e ? e.getData().toString("utf8").replace(/^\uFEFF/, "") : null;
   };
-  const meta: ModMeta = { ids: [], loaders: [], deps: [] };
-  let found = false;
+  const variants: Partial<Record<ModLoader, Variant>> = {};
+  let name: string | undefined;
+  let version: string | undefined;
+  const nestedFabric: string[] = [];
 
-  // Fabric
+  // Fabric (Quilt also loads these)
   const fabric = text("fabric.mod.json");
   if (fabric) {
     try {
       const j = JSON.parse(stripJsonComments(fabric));
-      found = true;
-      meta.loaders.push("fabric", "quilt");
-      if (j.id) meta.ids.push(String(j.id));
-      meta.name ??= j.name;
-      meta.version ??= j.version;
-      for (const p of j.provides ?? []) meta.ids.push(String(p));
-      const deps = j.depends ?? {};
-      for (const [id, range] of Object.entries(deps)) {
+      const v: Variant = { ids: [], deps: [] };
+      if (j.id) v.ids.push(String(j.id));
+      name ??= j.name;
+      version ??= j.version;
+      for (const p of j.provides ?? []) v.ids.push(String(p));
+      for (const [id, range] of Object.entries(j.depends ?? {})) {
         if (id === "minecraft") {
-          meta.mc = Array.isArray(range) ? range.join(" || ") : String(range);
-          meta.mcStyle = "fabric";
-        } else meta.deps.push(id);
+          v.mc = Array.isArray(range) ? range.join(" || ") : String(range);
+          v.mcStyle = "fabric";
+        } else v.deps.push(id);
       }
-      for (const jar of j.jars ?? []) nested(String(jar.file ?? ""));
+      for (const jar of j.jars ?? []) nestedFabric.push(String(jar.file ?? ""));
+      variants.fabric = v;
     } catch {
       /* broken json: ignore this part */
     }
@@ -110,98 +122,136 @@ export function readModMeta(zip: AdmZip, depth = 0): ModMeta | null {
   if (quilt) {
     try {
       const q = JSON.parse(quilt).quilt_loader ?? {};
-      found = true;
-      if (!meta.loaders.includes("quilt")) meta.loaders.push("quilt");
-      if (q.id) meta.ids.push(String(q.id));
-      meta.name ??= q.metadata?.name;
-      meta.version ??= q.version;
-      for (const p of q.provides ?? []) meta.ids.push(String(typeof p === "string" ? p : p.id));
+      const v: Variant = { ids: [], deps: [] };
+      if (q.id) v.ids.push(String(q.id));
+      name ??= q.metadata?.name;
+      version ??= q.version;
+      for (const p of q.provides ?? []) v.ids.push(String(typeof p === "string" ? p : p.id));
       for (const d of q.depends ?? []) {
         const id = typeof d === "string" ? d : d.id;
         if (!id || (typeof d === "object" && d.optional)) continue;
         if (id === "minecraft") {
-          const v = typeof d === "object" ? d.versions : undefined;
-          if (v) {
-            meta.mc = Array.isArray(v) ? v.join(" || ") : typeof v === "string" ? v : undefined;
-            meta.mcStyle = "fabric";
+          const r = typeof d === "object" ? d.versions : undefined;
+          if (r) {
+            v.mc = Array.isArray(r) ? r.join(" || ") : typeof r === "string" ? r : undefined;
+            v.mcStyle = "fabric";
           }
-        } else meta.deps.push(String(id));
+        } else v.deps.push(String(id));
       }
-      for (const jar of q.jars ?? []) nested(String(jar));
+      for (const jar of q.jars ?? []) nestedFabric.push(String(jar));
+      variants.quilt = v;
     } catch {
       /* ignore */
     }
   }
 
-  // NeoForge / Forge (1.13+)
+  // NeoForge / Forge (1.13+), each from its own file.
   for (const [file, loader] of [["META-INF/neoforge.mods.toml", "neoforge"], ["META-INF/mods.toml", "forge"]] as const) {
     const toml = text(file);
     if (!toml) continue;
-    found = true;
     const t = parseModsToml(toml);
-    if (!meta.loaders.includes(loader)) meta.loaders.push(loader);
-    if (t.deps.some((d) => d.id === "neoforge") && !meta.loaders.includes("neoforge")) meta.loaders.push("neoforge");
-    meta.ids.push(...t.mods.map((m) => m.id));
-    meta.name ??= t.mods[0]?.name;
-    meta.version ??= t.mods[0]?.version;
-    const ownIds = new Set(t.mods.map((m) => m.id));
+    // An old-style NeoForge jar (1.20.2–1.20.4) only has mods.toml, but depends on "neoforge".
+    const target: ModLoader = loader === "forge" && t.deps.some((d) => d.id === "neoforge") && !variants.neoforge ? "neoforge" : loader;
+    const v: Variant = { ids: t.mods.map((m) => m.id), deps: [] };
+    name ??= t.mods[0]?.name;
+    version ??= t.mods[0]?.version;
+    const own = new Set(v.ids);
     for (const d of t.deps) {
       if (!d.required) continue;
       if (d.id === "minecraft") {
         if (d.range && !d.range.includes("${")) {
-          meta.mc = d.range;
-          meta.mcStyle = "maven";
+          v.mc = d.range;
+          v.mcStyle = "maven";
         }
-      } else if (!ownIds.has(d.id)) meta.deps.push(d.id);
+      } else if (!own.has(d.id)) v.deps.push(d.id);
     }
-    // Bundled jars (jar-in-jar) are listed in META-INF/jarjar/metadata.json
-    try {
-      const jj = JSON.parse(text("META-INF/jarjar/metadata.json") ?? "{}");
-      for (const j of jj.jars ?? []) nested(String(j.path ?? ""));
-    } catch {
-      /* ignore */
-    }
+    if (!variants[target]) variants[target] = v;
   }
 
   // Old Forge (1.12 and older)
   const mcmod = text("mcmod.info");
-  if (mcmod && !found) {
+  if (mcmod && !Object.keys(variants).length) {
     try {
       const raw = JSON.parse(mcmod.replace(/\n/g, " "));
       const list: any[] = Array.isArray(raw) ? raw : raw.modList ?? [];
-      found = true;
-      meta.loaders.push("forge");
+      const v: Variant = { ids: [], deps: [] };
       for (const m of list) {
-        if (m.modid) meta.ids.push(String(m.modid));
-        meta.name ??= m.name;
-        meta.version ??= m.version;
-        if (!meta.mc && typeof m.mcversion === "string" && /^\d+\.\d+(\.\d+)?$/.test(m.mcversion)) {
-          meta.mc = m.mcversion;
-          meta.mcStyle = "plain";
+        if (m.modid) v.ids.push(String(m.modid));
+        name ??= m.name;
+        version ??= m.version;
+        if (!v.mc && typeof m.mcversion === "string" && /^\d+\.\d+(\.\d+)?$/.test(m.mcversion)) {
+          v.mc = m.mcversion;
+          v.mcStyle = "plain";
         }
-        for (const d of m.requiredMods ?? []) meta.deps.push(String(d).split("@")[0]);
+        for (const d of m.requiredMods ?? []) v.deps.push(String(d).split("@")[0]);
       }
+      variants.forge = v;
     } catch {
       /* ignore */
     }
   }
 
-  if (!found) return null;
-  meta.ids = [...new Set(meta.ids)];
-  const own = new Set(meta.ids);
-  meta.deps = [...new Set(meta.deps)].filter((d) => !BUILT_IN.has(d) && !own.has(d));
-  return meta;
-
-  function nested(inner: string) {
+  // Bundled jars: their ids count as provided by this jar, for the same loader.
+  const addNested = (inner: string, only?: ModLoader[]) => {
     if (!inner || depth > 2) return;
     const e = zip.getEntry(inner);
     if (!e) return;
     try {
       const child = readModMeta(new AdmZip(e.getData()), depth + 1);
-      if (child) meta.ids.push(...child.ids);
+      if (!child) return;
+      for (const [l, cv] of Object.entries(child.variants) as [ModLoader, Variant][]) {
+        if (only && !only.includes(l)) continue;
+        const v = (variants[l] ??= { ids: [], deps: [] }); // a wrapper jar (e.g. Kotlin for Forge) gets its loaders from inside
+        v.ids.push(...cv.ids);
+        if (!v.mc && cv.mc && !only) {
+          v.mc = cv.mc;
+          v.mcStyle = cv.mcStyle;
+        }
+        name ??= child.name;
+        version ??= child.version;
+      }
     } catch {
       /* ignore */
     }
+  };
+  for (const n of nestedFabric) addNested(n, ["fabric", "quilt"]);
+  try {
+    const jj = JSON.parse(text("META-INF/jarjar/metadata.json") ?? "{}");
+    const wrapper = !Object.keys(variants).length;
+    for (const j of jj.jars ?? []) addNested(String(j.path ?? ""), wrapper ? undefined : (["forge", "neoforge"] as ModLoader[]));
+  } catch {
+    /* ignore */
+  }
+
+  const loaders = Object.keys(variants) as ModLoader[];
+  if (!loaders.length) return null;
+  for (const v of Object.values(variants) as Variant[]) {
+    v.ids = [...new Set(v.ids)];
+    const own = new Set(v.ids);
+    v.deps = [...new Set(v.deps)].filter((d) => !BUILT_IN.has(d) && !own.has(d));
+  }
+  const first = variants[loaders[0]]!;
+  return {
+    name,
+    version,
+    loaders,
+    variants,
+    ids: [...new Set(loaders.flatMap((l) => variants[l]!.ids))],
+    mc: first.mc,
+    mcStyle: first.mcStyle,
+  };
+}
+
+/** The part of a jar this loader would read, or null if it can't load the jar. */
+export function variantFor(mod: ModMeta, loader: LoaderType, mcVersion: string): Variant | null {
+  const v = mod.variants;
+  switch (loader) {
+    case "fabric": return v.fabric ?? null;
+    case "quilt": return v.quilt ?? v.fabric ?? null;
+    case "forge": return v.forge ?? null;
+    // NeoForge for 1.20.1 still loads Forge mods.
+    case "neoforge": return v.neoforge ?? (mcVersion === "1.20.1" ? v.forge ?? null : null);
+    default: return null;
   }
 }
 
@@ -282,7 +332,15 @@ export function mcMatches(range: string | undefined, style: ModMeta["mcStyle"], 
   const v = parseVer(version);
   if (!v) return null;
   try {
-    if (style === "maven") return mavenMatches(range, v);
+    if (style === "maven") {
+      // Forge/NeoForge mods often say "1.21 only" yet run fine on 1.21.1: only a different
+      // version family (1.20 vs 1.21) counts as a mismatch.
+      const r = mavenMatches(range, v);
+      if (r !== false) return r;
+      const fam = (x: string) => x.split(".").slice(0, 2).join(".");
+      const bounds = range.replace(/,\s*[^,\]\)]+\)/g, ""); // an exclusive upper bound ("…,1.21)") isn't a supported version
+      return (bounds.match(/\d+\.\d+(?:\.\d+)?/g) ?? []).some((n) => fam(n) === fam(version)) ? null : false;
+    }
     if (style === "plain") {
       const r = parseVer(range);
       return r ? r.nums[0] === v.nums[0] && r.nums[1] === v.nums[1] : null;
@@ -373,10 +431,7 @@ export function mcLabel(range: string | undefined): string {
   return uniq.length > 2 ? `${uniq[0]}–${uniq[uniq.length - 1]}` : uniq.join(", ");
 }
 
-/** Can an instance with this loader load a jar made for these loaders? */
+/** Can an instance with this loader load this jar? */
 export function loaderFits(mod: ModMeta, loader: LoaderType, mcVersion: string): boolean {
-  if (loader === "vanilla") return false;
-  if (mod.loaders.includes(loader)) return true;
-  // NeoForge for 1.20.1 still loads Forge mods.
-  return loader === "neoforge" && mod.loaders.includes("forge") && mcVersion === "1.20.1";
+  return !!variantFor(mod, loader, mcVersion);
 }

@@ -205,6 +205,13 @@ export class ContentManager {
   private dir(id: string, type: ContentType) { return path.join(this.paths.instanceGameDir(id), TYPES[type].dir); }
   folder(instance: Instance, type: ContentType) { return this.dir(instance.id, type); }
 
+  /** Remembers that a file came from CurseForge (ids only, as CurseForge's terms require). */
+  recordCurseForge(instance: Instance, type: ContentType, filename: string, modId: number, fileId: number) {
+    const index = this.readIndex(instance.id, type);
+    index[this.safeName(type, filename)] = { projectId: `cf:${modId}`, versionId: String(fileId), source: "curseforge" };
+    this.writeIndex(instance.id, type, index);
+  }
+
   /** Copies a file the user opened into the instance (replacing a file of the same name, enabled or not). */
   importFile(instance: Instance, type: ContentType, src: string): string {
     const filename = this.safeName(type, path.basename(src));
@@ -316,6 +323,17 @@ export class ContentManager {
   }
 
   /** Newest compatible version, preferring full releases. Packs and shaders fall back to the newest overall. */
+  /** Whether a Modrinth project has a version for this instance. */
+  async compatible(instance: Instance, type: ContentType, projectId: string): Promise<boolean> {
+    try {
+      const base = `${API}/project/${encodeURIComponent(projectId)}/version`;
+      const qs = new URLSearchParams({ game_versions: JSON.stringify([instance.mcVersion]), loaders: JSON.stringify(modLoadersFor(instance.loader)) });
+      return (await mrGet<MrVersion[]>(`${base}?${qs}`)).length > 0;
+    } catch {
+      return false;
+    }
+  }
+
   private async bestVersion(instance: Instance, type: ContentType, projectId: string): Promise<MrVersion | null> {
     const base = `${API}/project/${encodeURIComponent(projectId)}/version`;
     const qs = new URLSearchParams({ game_versions: JSON.stringify([instance.mcVersion]) });

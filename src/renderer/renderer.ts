@@ -19,6 +19,7 @@ interface UiInstance {
 }
 
 interface UiSettings {
+  skinSlim?: boolean;
   username: string;
   memoryMb: number;
   javaPath: string;
@@ -146,8 +147,18 @@ interface Api {
   takeOpenedFiles(): Promise<string[]>;
   onFilesOpened(cb: () => void): void;
   inspectFile(file: string): Promise<OpenedFile>;
-  installFile(file: string, id: string | null): Promise<{ instance?: UiInstance; kind?: ContentType; name?: string; replaced?: string[] }>;
+  installFile(file: string, id: string | null): Promise<{ instance?: UiInstance; kind?: ContentType; name?: string; replaced?: string[]; manual?: { name: string; url: string }[] }>;
   checkMods(id: string): Promise<ModIssue[]>;
+  listShots(): Promise<{ instanceId: string; instance: string; file: string; time: number; thumb: string }[]>;
+  viewShot(id: string, file: string): Promise<string>;
+  copyShot(id: string, file: string): Promise<void>;
+  showShot(id: string, file: string): Promise<void>;
+  deleteShot(id: string, file: string): Promise<void>;
+  getSkin(): Promise<string | null>;
+  pickSkin(): Promise<string | null>;
+  skinFromPlayer(name: string): Promise<{ skin: string; slim: boolean }>;
+  boostPlan(id: string): Promise<{ mods: { slug: string; title: string; why: string }[]; memoryMb: number; currentMemoryMb: number; vanilla: boolean }>;
+  boostApply(id: string): Promise<{ installed: string[]; failed: string[]; memoryMb: number }>;
   fixMods(id: string): Promise<{ fixed: string[]; disabled: string[]; failed: string[]; manual: { name: string; url: string }[] }>;
   listAccounts(): Promise<MsAccount[]>;
   signIn(): Promise<MsAccount>;
@@ -341,6 +352,7 @@ function renderDetail() {
   play.classList.toggle("stop", !!inst.running);
   play.disabled = busy && !inst.running;
   $<HTMLButtonElement>("#d-delete").disabled = !!inst.running || busy;
+  $<HTMLButtonElement>("#d-boost").disabled = !!inst.running || busy;
 
   const p = state.progress.get(inst.id);
   $("#d-stage").textContent = inst.running ? t("stage.running") : p ? `${stageText(p.stage)}${p.total > 1 ? ` (${p.done}/${p.total})` : ""}` : t("stage.ready");
@@ -1734,15 +1746,16 @@ function showFileDialog(file: string): Promise<void> {
     ok.textContent = t("file.install");
 
     const canAdd = kind === "mod" || kind === "resourcepack" || kind === "shader";
+    const isPack = kind === "modpack" || kind === "cfmodpack";
     const ask = $("#file-ask");
     ask.classList.remove("hidden");
-    if (kind === "modpack") ask.textContent = t("file.askModpack");
+    if (isPack) ask.textContent = t("file.askModpack");
     else if (canAdd && state.instances.length) ask.textContent = t("file.ask");
     else {
       ask.classList.add("hidden");
       ok.classList.add("hidden");
       cancel.textContent = t("file.close");
-      say(kind === "cfmodpack" ? t("file.cfmodpack") : kind === "unknown" ? t("file.unknown") : t("file.noInstances"), kind === "unknown" ? "error" : "");
+      say(kind === "unknown" ? t("file.unknown") : t("file.noInstances"), kind === "unknown" ? "error" : "");
     }
 
     const renderRows = () => {
@@ -1793,13 +1806,13 @@ function showFileDialog(file: string): Promise<void> {
       busy = true;
       ok.disabled = cancel.disabled = true;
       say(t("file.installing"));
-      if (kind === "modpack") {
+      if (isPack) {
         $("#file-progress-wrap").classList.remove("hidden");
         $("#file-stage").textContent = t("packs.starting");
         $("#file-bar").style.width = "0%";
       }
       try {
-        const res = await bridge.installFile(file, kind === "modpack" ? null : chosen);
+        const res = await bridge.installFile(file, isPack ? null : chosen);
         const target = res.instance?.id ?? chosen;
         resetMods();
         if (target) state.selected = target;
@@ -1809,14 +1822,27 @@ function showFileDialog(file: string): Promise<void> {
         list.replaceChildren();
         $("#file-ask").classList.add("hidden");
         $("#file-progress-wrap").classList.add("hidden");
-        let text = kind === "modpack" ? t("file.packDone", { instance: instName }) : t("file.done", { name: res.name ?? info.name, instance: instName });
+        let text = isPack ? t("file.packDone", { instance: instName }) : t("file.done", { name: res.name ?? info.name, instance: instName });
+        if (res.manual?.length) {
+          // Files the author only allows from curseforge.com: one button each to the official page.
+          text += " " + t("file.packManual", { n: res.manual.length });
+          for (const m of res.manual) {
+            const row = el("button", "file-row") as HTMLButtonElement;
+            row.type = "button";
+            const name = el("div", "grow");
+            name.append(el("div", "name", m.name), el("div", "sub", "curseforge.com"));
+            row.append(name, el("span", "fit bad", t("file.getIt")));
+            row.onclick = () => bridge.openCurseForge(m.url);
+            list.append(row);
+          }
+        }
         if (res.replaced?.length) text += " " + t("file.replaced");
         if (kind === "mod" && target && info.fits[target] !== "ok" && info.fits[target] !== null) text += " " + t("file.mightFail");
         say(text, "good");
         ok.classList.add("hidden");
         cancel.textContent = t("file.close");
         cancel.disabled = false;
-        if (kind !== "modpack" && res.kind) showTab(res.kind);
+        if (!isPack && res.kind) showTab(res.kind);
       } catch (err) {
         $("#file-progress-wrap").classList.add("hidden");
         say(t("file.failed", { msg: errText(err) }), "error");
@@ -1829,6 +1855,305 @@ function showFileDialog(file: string): Promise<void> {
     if (!dlg.open) dlg.showModal();
   });
 }
+
+// ---------- Screenshots gallery ----------
+
+const shotsDialog = $<HTMLDialogElement>("#shots-dialog");
+let shots: Awaited<ReturnType<Api["listShots"]>> = [];
+
+function renderShots() {
+  const filter = $<HTMLSelectElement>("#shots-filter").value;
+  const shown = shots.filter((s) => !filter || s.instanceId === filter);
+  $("#shots-empty").classList.toggle("hidden", shown.length > 0);
+  $("#shots-grid").replaceChildren(
+    ...shown.map((s) => {
+      const b = el("button", "shot") as HTMLButtonElement;
+      b.type = "button";
+      const img = document.createElement("img");
+      img.src = s.thumb;
+      img.alt = "";
+      img.loading = "lazy";
+      b.append(img, el("span", "", `${s.instance} · ${new Date(s.time).toLocaleString(tLocale())}`));
+      b.onclick = () => openShot(s);
+      return b;
+    }),
+  );
+}
+
+async function loadShots() {
+  shots = await bridge.listShots().catch(() => []);
+  const sel = $<HTMLSelectElement>("#shots-filter");
+  const keep = sel.value;
+  const ids = [...new Map(shots.map((s) => [s.instanceId, s.instance])).entries()];
+  sel.replaceChildren(new Option(t("shots.all"), ""), ...ids.map(([id, name]) => new Option(name, id)));
+  sel.value = ids.some(([id]) => id === keep) ? keep : "";
+  sel.classList.toggle("hidden", ids.length < 2);
+  renderShots();
+}
+
+function openShot(s: (typeof shots)[number]) {
+  const view = $<HTMLDialogElement>("#shot-view");
+  const img = $<HTMLImageElement>("#shot-img");
+  img.src = s.thumb;
+  bridge.viewShot(s.instanceId, s.file).then((full) => (img.src = full)).catch(() => {});
+  $("#shot-name").textContent = `${s.instance} · ${s.file}`;
+  $("#shot-copy").onclick = async () => {
+    await bridge.copyShot(s.instanceId, s.file);
+    $("#shot-copy").textContent = t("shots.copied");
+    setTimeout(() => ($("#shot-copy").textContent = t("shots.copy")), 1500);
+  };
+  $("#shot-show").onclick = () => bridge.showShot(s.instanceId, s.file);
+  $("#shot-delete").onclick = async () => {
+    view.close();
+    if (!(await askConfirm({ title: t("shots.deleteTitle"), text: t("shots.deleteText"), ok: t("shots.delete"), danger: true }))) return view.showModal();
+    await bridge.deleteShot(s.instanceId, s.file).catch(() => {});
+    await loadShots();
+  };
+  $("#shot-close").onclick = () => view.close();
+  applyI18n(view);
+  view.showModal();
+}
+
+$("#open-shots").onclick = async () => {
+  applyI18n(shotsDialog);
+  shotsDialog.showModal();
+  $("#shots-grid").replaceChildren();
+  await loadShots();
+};
+$("#shots-filter").onchange = renderShots;
+$("#shots-close").onclick = () => shotsDialog.close();
+
+// ---------- Skin viewer (3D, plain CSS transforms) ----------
+
+const PX = 9; // screen pixels per skin pixel
+let skinUrl: string | null = null;
+let skinLegacy = false; // old 64×32 skins: no separate left arm/leg, no second layers except the hat
+let skinSpin = 25;
+let skinDrag: { x: number; spin: number } | null = null;
+
+/** A plain placeholder skin (blue shirt, brown hair) drawn in code, so no Mojang art ships with the launcher. */
+function placeholderSkin(): string {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d")!;
+  const box = (x: number, y: number, w: number, h: number, col: string) => ((g.fillStyle = col), g.fillRect(x, y, w, h));
+  box(0, 0, 32, 16, "#c8946a"); // head
+  box(8, 0, 16, 8, "#4a2f1c"); box(0, 8, 32, 3, "#4a2f1c"); // hair
+  box(9, 12, 2, 1, "#fff"); box(13, 12, 2, 1, "#fff"); box(10, 12, 1, 1, "#334"); box(13, 12, 1, 1, "#334");
+  box(16, 16, 24, 16, "#3a8fd8"); box(32, 48, 16, 16, "#3a8fd8"); box(40, 16, 16, 16, "#3a8fd8"); // shirt + arms
+  box(44, 20, 4, 12, "#3a8fd8"); box(40, 28, 16, 4, "#c8946a"); box(32, 60, 16, 4, "#c8946a"); // hands
+  box(0, 16, 16, 16, "#2d3e6e"); box(16, 48, 16, 16, "#2d3e6e"); // legs
+  box(0, 28, 16, 4, "#555"); box(16, 60, 16, 4, "#555"); // shoes
+  return c.toDataURL();
+}
+
+function cuboid(u: number, v: number, w: number, h: number, d: number, x: number, y: number, z: number, grow = 0, mirror = false): HTMLElement {
+  const part = el("div", "part");
+  const k = 1 + grow;
+  part.style.transform = `translate3d(${x * PX}px, ${y * PX}px, ${z * PX}px) scale3d(${mirror ? -k : k}, ${k}, ${k})`;
+  const H = skinLegacy ? 32 : 64;
+  // [face u, face v, face width, face height, transform]
+  const faces: [number, number, number, number, string][] = [
+    [u + d, v + d, w, h, `translateZ(${(d * PX) / 2}px)`], // front
+    [u + 2 * d + w, v + d, w, h, `rotateY(180deg) translateZ(${(d * PX) / 2}px)`], // back
+    [u, v + d, d, h, `rotateY(-90deg) translateZ(${(w * PX) / 2}px)`], // right side (viewer's left)
+    [u + d + w, v + d, d, h, `rotateY(90deg) translateZ(${(w * PX) / 2}px)`], // left side
+    [u + d, v, w, d, `rotateX(90deg) translateZ(${(h * PX) / 2}px)`], // top
+    [u + d + w, v, w, d, `rotateX(-90deg) translateZ(${(h * PX) / 2}px) scaleY(-1)`], // bottom
+  ];
+  for (const [fu, fv, fw, fh, tf] of faces) {
+    const f = el("div", "face");
+    f.style.cssText = `width:${fw * PX}px;height:${fh * PX}px;left:${(-fw * PX) / 2}px;top:${(-fh * PX) / 2}px;` +
+      `background-image:url("${skinUrl}");background-size:${64 * PX}px ${H * PX}px;background-position:${-fu * PX}px ${-fv * PX}px;transform:${tf}`;
+    part.append(f);
+  }
+  return part;
+}
+
+function renderSkin() {
+  const model = $("#skin-model");
+  const slim = !!state.settings?.skinSlim;
+  const aw = slim ? 3 : 4;
+  const ax = 4 + aw / 2;
+  const L = skinLegacy;
+  const parts = [
+    cuboid(0, 0, 8, 8, 8, 0, -10, 0), cuboid(32, 0, 8, 8, 8, 0, -10, 0, 0.12), // head + hat
+    cuboid(16, 16, 8, 12, 4, 0, 0, 0), // body
+    cuboid(40, 16, aw, 12, 4, -ax, 0, 0), // right arm
+    L ? cuboid(40, 16, aw, 12, 4, ax, 0, 0, 0, true) : cuboid(32, 48, aw, 12, 4, ax, 0, 0), // left arm
+    cuboid(0, 16, 4, 12, 4, -2, 12, 0), // right leg
+    L ? cuboid(0, 16, 4, 12, 4, 2, 12, 0, 0, true) : cuboid(16, 48, 4, 12, 4, 2, 12, 0), // left leg
+  ];
+  if (!L) {
+    parts.push(
+      cuboid(16, 32, 8, 12, 4, 0, 0, 0, 0.06), cuboid(40, 32, aw, 12, 4, -ax, 0, 0, 0.08), cuboid(48, 48, aw, 12, 4, ax, 0, 0, 0.08),
+      cuboid(0, 32, 4, 12, 4, -2, 12, 0, 0.08), cuboid(0, 48, 4, 12, 4, 2, 12, 0, 0.08),
+    );
+  }
+  model.replaceChildren(...parts);
+  $("#skin-classic").classList.toggle("btn-primary", !slim);
+  $("#skin-slim").classList.toggle("btn-primary", slim);
+  spinSkin();
+}
+
+function spinSkin() {
+  $("#skin-model").style.transform = `translateY(${-1 * PX}px) rotateX(-12deg) rotateY(${skinSpin}deg)`;
+}
+
+async function setSkin(url: string | null) {
+  skinUrl = url ?? placeholderSkin();
+  const img = new Image();
+  await new Promise((r) => ((img.onload = img.onerror = r), (img.src = skinUrl!)));
+  skinLegacy = img.naturalHeight === 32;
+  renderSkin();
+}
+
+const skinStage = $("#skin-stage");
+skinStage.onpointerdown = (e) => {
+  skinDrag = { x: e.clientX, spin: skinSpin };
+  skinStage.setPointerCapture(e.pointerId);
+};
+skinStage.onpointermove = (e) => {
+  if (!skinDrag) return;
+  skinSpin = skinDrag.spin + (e.clientX - skinDrag.x) * 0.6;
+  spinSkin();
+};
+skinStage.onpointerup = () => (skinDrag = null);
+// Slow turn while nobody is dragging.
+setInterval(() => {
+  if (!skinDrag && $<HTMLDialogElement>("#skin-dialog").open) {
+    skinSpin += 0.4;
+    spinSkin();
+  }
+}, 30);
+
+function skinSay(text: string, tone: "" | "error" | "good" = "") {
+  const m = $("#skin-msg");
+  m.textContent = text;
+  m.className = `file-msg${tone ? ` ${tone}` : ""}`;
+}
+
+$("#open-skin").onclick = async () => {
+  const dlg = $<HTMLDialogElement>("#skin-dialog");
+  applyI18n(dlg);
+  dlg.showModal();
+  await setSkin(await bridge.getSkin().catch(() => null));
+};
+$("#skin-classic").onclick = async () => ((state.settings = await bridge.saveSettings({ skinSlim: false })), renderSkin());
+$("#skin-slim").onclick = async () => ((state.settings = await bridge.saveSettings({ skinSlim: true })), renderSkin());
+$("#skin-close").onclick = () => $<HTMLDialogElement>("#skin-dialog").close();
+$("#skin-file").onclick = async () => {
+  try {
+    const url = await bridge.pickSkin();
+    if (url) {
+      await setSkin(url);
+      skinSay(t("skin.saved"), "good");
+    }
+  } catch (err) {
+    skinSay(errText(err), "error");
+  }
+};
+$("#skin-get").onclick = async () => {
+  const name = $<HTMLInputElement>("#skin-name").value.trim();
+  if (!name) return;
+  const btn = $<HTMLButtonElement>("#skin-get");
+  btn.disabled = true;
+  skinSay(t("skin.loading"));
+  try {
+    const r = await bridge.skinFromPlayer(name);
+    state.settings = await bridge.saveSettings({ skinSlim: r.slim });
+    await setSkin(r.skin);
+    skinSay(t("skin.copied", { name }), "good");
+  } catch (err) {
+    skinSay(errText(err), "error");
+  } finally {
+    btn.disabled = false;
+  }
+};
+$("#skin-name").addEventListener("keydown", (e) => (e as KeyboardEvent).key === "Enter" && $("#skin-get").click());
+
+// ---------- Performance boost ----------
+
+const gbText = (mb: number) => `${+(mb / 1024).toFixed(1)} GB`;
+
+$("#d-boost").onclick = async () => {
+  const inst = current();
+  if (!inst) return;
+  const dlg = $<HTMLDialogElement>("#boost-dialog");
+  const ok = $<HTMLButtonElement>("#boost-ok");
+  const cancel = $<HTMLButtonElement>("#boost-cancel");
+  const list = $("#boost-list");
+  const msg = $("#boost-msg");
+  const wait = $("#boost-progress-wrap");
+  const say = (text: string, tone: "" | "error" | "good" = "") => {
+    msg.textContent = text;
+    msg.className = `file-msg${tone ? ` ${tone}` : ""}`;
+    msg.classList.toggle("hidden", !text);
+  };
+  list.replaceChildren();
+  say("");
+  $("#boost-text").textContent = t("boost.checking");
+  wait.classList.remove("hidden");
+  ok.classList.remove("hidden");
+  ok.disabled = true;
+  cancel.disabled = false;
+  cancel.textContent = t("common.cancel");
+  cancel.onclick = () => dlg.close();
+  applyI18n(dlg);
+  dlg.showModal();
+
+  let plan: Awaited<ReturnType<Api["boostPlan"]>>;
+  try {
+    plan = await bridge.boostPlan(inst.id);
+  } catch (err) {
+    wait.classList.add("hidden");
+    say(t("file.failed", { msg: errText(err) }), "error");
+    return;
+  }
+  wait.classList.add("hidden");
+  const row = (ico: string, what: string, why: string) => {
+    const li = el("li");
+    const body = el("div", "grow");
+    body.append(el("div", "what", what), el("div", "why", why));
+    li.append(el("span", "ico", ico), body);
+    return li;
+  };
+  const memChange = plan.memoryMb !== plan.currentMemoryMb;
+  if (memChange) list.append(row("🧠", t("boost.memory", { from: gbText(plan.currentMemoryMb), to: gbText(plan.memoryMb) }), t("boost.memoryWhy")));
+  for (const m of plan.mods) list.append(row("⚡", m.title, t(`boost.why.${m.slug}`) === `boost.why.${m.slug}` ? m.why : t(`boost.why.${m.slug}`)));
+  if (plan.vanilla) $("#boost-text").textContent = t("boost.vanilla");
+  else $("#boost-text").textContent = plan.mods.length || memChange ? t("boost.text") : t("boost.nothing");
+  if (!plan.mods.length && !memChange) {
+    ok.classList.add("hidden");
+    cancel.textContent = t("file.close");
+    return;
+  }
+  ok.disabled = false;
+  ok.onclick = async () => {
+    ok.disabled = cancel.disabled = true;
+    wait.classList.remove("hidden");
+    say(t("boost.working"));
+    try {
+      const r = await bridge.boostApply(inst.id);
+      let text = r.installed.length ? t("boost.done", { names: r.installed.join(", ") }) : "";
+      text += (text ? " " : "") + t("boost.memSet", { mem: gbText(r.memoryMb) });
+      if (r.failed.length) text += " " + t("check.failed", { names: r.failed.join(", ") });
+      say(text, "good");
+      ok.classList.add("hidden");
+      cancel.textContent = t("file.close");
+      resetMods();
+      await refresh();
+      refreshCounts();
+      if (activeTab !== "log") loadMods();
+    } catch (err) {
+      say(t("file.failed", { msg: errText(err) }), "error");
+      ok.disabled = false;
+    } finally {
+      wait.classList.add("hidden");
+      cancel.disabled = false;
+    }
+  };
+};
 
 // ---------- Pre-launch mod check ----------
 

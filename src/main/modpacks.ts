@@ -4,7 +4,33 @@ import AdmZip from "adm-zip";
 import { Paths } from "./core/paths";
 import { downloadAll, downloadFile, DownloadTask } from "./core/http";
 import { Instance, LoaderType, Store } from "./core/instances";
-import { API, ContentManager, mrGet, MrVersion, SearchHit, SearchParams, searchQuery } from "./modrinth";
+import { API, ContentManager, ContentType, mrGet, MrVersion, SearchHit, SearchParams, searchQuery } from "./modrinth";
+import { cfDownloadAllowed, cfPageUrl, cfSha1, curseforgeAvailable, getCfFiles, getCfMods } from "./curseforge";
+
+/*
+ * CurseForge modpacks (.zip): manifest.json (game version, loader, a list of project/file ids)
+ * plus an "overrides" folder. Files are fetched live from the CurseForge API; files whose
+ * authors don't allow other launchers to download them are listed for the user to get by hand
+ * from the official page (never downloaded another way).
+ */
+interface CfManifest {
+  manifestType?: string;
+  name?: string;
+  version?: string;
+  minecraft: { version: string; modLoaders?: { id: string; primary?: boolean }[] };
+  files: { projectID: number; fileID: number; required?: boolean }[];
+  overrides?: string;
+}
+
+// CurseForge class ids → where the file goes.
+const CF_CLASS_TYPE: Record<number, ContentType> = { 6: "mod", 12: "resourcepack", 6552: "shader" };
+const TYPE_DIR: Record<ContentType, string> = { mod: "mods", resourcepack: "resourcepacks", shader: "shaderpacks" };
+
+export interface PackResult {
+  instance: Instance;
+  /** CurseForge files the author only allows from curseforge.com. */
+  manual: { name: string; url: string }[];
+}
 
 /*
  * Modrinth modpacks (.mrpack): a zip holding modrinth.index.json (game version, loader,
@@ -80,6 +106,81 @@ export class ModpackInstaller {
     await downloadFile({ url: file.url, dest, sha1: file.hashes.sha1, size: file.size });
     progress("Downloading modpack", 1, 1);
     return this.installFromFile(dest, { projectId, versionId: version.id, title: project.title, iconUrl: project.icon_url }, progress);
+  }
+
+  /** Installs a CurseForge modpack .zip from disk as a new instance. */
+  async installCurseForgeFile(file: string, progress: Progress): Promise<PackResult> {
+    if (!curseforgeAvailable()) throw new Error("CurseForge modpacks need the CurseForge connection, which isn't set up in this build");
+    const zip = new AdmZip(file);
+    const raw = zip.readAsText("manifest.json");
+    if (!raw) throw new Error("This isn't a CurseForge modpack (no manifest.json)");
+    const manifest = JSON.parse(raw.replace(/^\uFEFF/, "")) as CfManifest;
+    const mc = manifest.minecraft?.version;
+    if (!mc || !Array.isArray(manifest.files)) throw new Error("This modpack's manifest.json is incomplete");
+
+    const primary = manifest.minecraft.modLoaders?.find((l) => l.primary) ?? manifest.minecraft.modLoaders?.[0];
+    const [kind, ...rest] = (primary?.id ?? "").split("-");
+    const ver = rest.join("-");
+    let loader: LoaderType = "vanilla";
+    let loaderVersion: string | undefined;
+    if (kind === "forge") (loader = "forge"), (loaderVersion = ver.startsWith(`${mc}-`) ? ver : `${mc}-${ver}`);
+    else if (kind === "neoforge") (loader = "neoforge"), (loaderVersion = ver);
+    else if (kind === "fabric") (loader = "fabric"), (loaderVersion = ver);
+    else if (kind === "quilt") (loader = "quilt"), (loaderVersion = ver);
+
+    const name = manifest.name || path.basename(file, path.extname(file));
+    let instance = this.store.create({ name: name.slice(0, 48), mcVersion: mc, loader, loaderVersion });
+    const gameDir = this.paths.instanceGameDir(instance.id);
+    const manual: PackResult["manual"] = [];
+    try {
+      progress("Reading modpack", 0, 1);
+      const wanted = manifest.files.filter((f) => f.required !== false);
+      const [files, mods] = await Promise.all([
+        getCfFiles(wanted.map((f) => f.fileID)),
+        getCfMods([...new Set(wanted.map((f) => f.projectID))]),
+      ]);
+      const modById = new Map(mods.map((m) => [m.id, m]));
+      const tasks: DownloadTask[] = [];
+      const record: { type: ContentType; filename: string; modId: number; fileId: number }[] = [];
+      for (const f of files) {
+        const mod = modById.get(f.modId);
+        if (!mod) continue;
+        const type = CF_CLASS_TYPE[mod.classId ?? 6];
+        if (!type) continue; // worlds, addons… nothing to put in a game folder
+        if (!cfDownloadAllowed(mod, f)) {
+          manual.push({ name: mod.name, url: cfPageUrl(type, mod, f.id) });
+          continue;
+        }
+        const filename = path.basename(f.fileName);
+        tasks.push({ url: f.downloadUrl, dest: safeJoin(gameDir, `${TYPE_DIR[type]}/${filename}`), sha1: cfSha1(f), size: f.fileLength });
+        record.push({ type, filename, modId: mod.id, fileId: f.id });
+      }
+      await downloadAll(tasks, (d, t) => progress("Downloading modpack files", d, t), 8);
+
+      const prefix = `${(manifest.overrides || "overrides").replace(/\/+$/, "")}/`;
+      const entries = zip.getEntries().filter((e) => e.entryName.startsWith(prefix) && !e.isDirectory);
+      entries.forEach((e, i) => {
+        const dest = safeJoin(gameDir, e.entryName.slice(prefix.length));
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, e.getData());
+        progress("Copying modpack settings", i + 1, entries.length);
+      });
+
+      progress("Finishing up", 0, 1);
+      for (const r of record) {
+        try {
+          this.content.recordCurseForge(instance, r.type, r.filename, r.modId, r.fileId);
+        } catch {
+          /* odd file name: still installed, just shown by file name */
+        }
+      }
+      instance = this.store.update(instance.id, { modpack: { name: manifest.name || name, iconUrl: null } });
+      progress("Finishing up", 1, 1);
+      return { instance, manual };
+    } catch (err) {
+      this.store.delete(instance.id);
+      throw err;
+    }
   }
 
   /** Installs a .mrpack file from disk as a new instance. */

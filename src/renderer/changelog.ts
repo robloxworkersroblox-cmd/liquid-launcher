@@ -10,6 +10,26 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.9.0",
+    date: "2026-12-15",
+    notes: {
+      en: [
+        "CurseForge modpacks (.zip) now install: open the file with Liquid Launcher or use Modpacks → Import modpack file",
+        "⚡ Boost FPS: one click adds the best performance mods for the instance (Sodium, Lithium, FerriteCore…) and sets memory for your PC",
+        "Screenshots: every in-game screenshot in one gallery, with copy, show in folder and delete",
+        "Skin: a 3D preview of your skin; choose a skin file or copy one from any player's name",
+        "Mod check: fewer false alarms with multi-loader mods and big modpacks",
+      ],
+      ru: [
+        "Модпаки CurseForge (.zip) теперь устанавливаются: откройте файл с помощью Liquid Launcher или Модпаки → Импорт файла модпака",
+        "⚡ Больше FPS: одна кнопка добавляет лучшие моды для производительности (Sodium, Lithium, FerriteCore…) и настраивает память под ваш ПК",
+        "Скриншоты: все игровые скриншоты в одной галерее — копировать, показать в папке, удалить",
+        "Скин: 3D-просмотр скина; выберите файл или скопируйте скин по нику любого игрока",
+        "Проверка модов: меньше ложных предупреждений для мультизагрузочных модов и больших модпаков",
+      ],
+    },
+  },
+  {
     version: "0.8.0",
     date: "2026-12-15",
     notes: {
