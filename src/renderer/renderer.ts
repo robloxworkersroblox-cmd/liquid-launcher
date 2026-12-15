@@ -325,21 +325,6 @@ function el(tag: string, cls?: string, text?: string): HTMLElement {
   return e;
 }
 
-const ICONS = ["⛏️", "🌲", "🏰", "🔥", "💎", "🧪", "🐉", "🌊", "🚀", "🍄", "🥔", "⚔️", "🏹", "🌋", "❄️", "🐝"];
-/** Sidebar icon: the chosen emoji, the modpack's picture, or a pickaxe. */
-function instIcon(inst: UiInstance): HTMLElement {
-  const box = el("div", "inst-icon");
-  if (inst.icon) box.textContent = inst.icon;
-  else if (inst.modpack?.iconUrl) {
-    const img = document.createElement("img");
-    img.src = inst.modpack.iconUrl;
-    img.alt = "";
-    img.onerror = () => img.replaceWith(document.createTextNode("📦"));
-    box.append(img);
-  } else box.textContent = inst.modpack ? "📦" : inst.loader === "vanilla" ? "⛏️" : "🧩";
-  return box;
-}
-
 function playTime(ms: number): string {
   const min = Math.round(ms / 60000);
   if (min < 60) return t("meta.minutes", { n: min });
@@ -357,7 +342,7 @@ function renderList() {
     name.append(document.createTextNode(inst.name));
     const text = el("div", "inst-text");
     text.append(name, el("div", "sub", `${inst.mcVersion} · ${loaderName(inst.loader)}${inst.modpack ? ` · ${t("packs.tag")}` : ""}`));
-    li.append(instIcon(inst), text);
+    li.append(text);
     li.onclick = () => select(inst.id);
     list.append(li);
   }
@@ -482,20 +467,6 @@ async function fillLoaderVersions(keep?: string) {
   }
 }
 
-let pickedIcon: string | undefined;
-function renderIconPick() {
-  $("#icon-pick").replaceChildren(
-    ...ICONS.map((ic) => {
-      const b = el("button", ic === pickedIcon ? "on" : "", ic) as HTMLButtonElement;
-      b.type = "button";
-      b.onclick = () => {
-        pickedIcon = pickedIcon === ic ? undefined : ic; // click again to go back to the default
-        renderIconPick();
-      };
-      return b;
-    }),
-  );
-}
 $("#repair-btn").onclick = async () => {
   const inst = state.editing;
   if (!inst) return;
@@ -524,8 +495,6 @@ function openInstanceDialog(inst: UiInstance | null) {
     field(instForm, "height").value = inst.height ? String(inst.height) : "";
     field(instForm, "autoUpdate").checked = !!inst.autoUpdate;
   }
-  pickedIcon = inst?.icon;
-  renderIconPick();
   $("#repair-row").classList.toggle("hidden", !inst);
   $("#repair-msg").textContent = t("inst.repairHint");
   $<HTMLButtonElement>("#repair-btn").disabled = !!inst?.running;
@@ -563,7 +532,6 @@ instForm.addEventListener("submit", async (e) => {
     jvmArgs: field(instForm, "jvmArgs").value.trim() || undefined,
     width: num("width"),
     height: num("height"),
-    icon: pickedIcon,
     autoUpdate: field(instForm, "autoUpdate").checked || undefined,
   };
   if (!data.mcVersion) {
@@ -753,6 +721,7 @@ document.querySelectorAll<HTMLButtonElement>("[data-close]").forEach((b) => {
 
 $("#new-instance").onclick = () => openInstanceDialog(null);
 $("#empty-create").onclick = () => openInstanceDialog(null);
+$("#settings-x").onclick = () => setDialog.close();
 $("#open-settings").onclick = openSettings;
 $("#d-edit").onclick = () => current() && openInstanceDialog(current()!);
 $("#d-folder").onclick = () => current() && bridge.openFolder(current()!.id);

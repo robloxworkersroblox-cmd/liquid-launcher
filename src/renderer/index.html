@@ -113,7 +113,6 @@
     <form id="instance-form" method="dialog">
       <h2 id="instance-title">New instance</h2>
       <label><span data-i18n="inst.name">Name</span> <input name="name" required maxlength="48" autocomplete="off" /></label>
-      <div class="icon-field"><span data-i18n="inst.icon">Icon</span><div id="icon-pick" class="icon-pick" role="radiogroup"></div></div>
       <div class="row">
         <label class="grow"><span data-i18n="inst.version">Minecraft version</span> <select name="mcVersion" required></select></label>
         <label class="check"><input type="checkbox" name="snapshots" /> <span data-i18n="inst.snapshots">Snapshots</span></label>
@@ -152,6 +151,7 @@
 
   <!-- Settings: iOS-style grouped sections; every change applies immediately -->
   <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <button type="button" id="settings-x" class="dialog-x" data-i18n-title="file.close" aria-label="Close">✕</button>
     <div class="settings-body">
       <h2 id="settings-title" data-i18n="set.title">Settings</h2>
 
