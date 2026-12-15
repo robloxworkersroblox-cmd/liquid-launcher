@@ -71,12 +71,17 @@ function supportsAcrylic(): boolean {
 function createWindow() {
   const acrylic = supportsAcrylic();
   nativeTheme.themeSource = "dark"; // dark title bar to match the UI
-  // Open big (most of the screen), like a full app window.
+  // Opens maximized (fills the screen above the taskbar, title bar kept), like the Claude app.
+  // If the player last un-maximized it, it comes back at that size and place instead.
+  const saved = readWindowState();
   const area = screen.getPrimaryDisplay().workAreaSize;
+  const onScreen = saved?.bounds && screen.getAllDisplays().some((d) => {
+    const b = saved.bounds!;
+    return b.x < d.workArea.x + d.workArea.width && b.x + b.width > d.workArea.x && b.y < d.workArea.y + d.workArea.height && b.y + b.height > d.workArea.y;
+  });
   win = new BrowserWindow({
-    width: Math.max(1000, Math.round(area.width * 0.9)),
-    height: Math.max(640, Math.round(area.height * 0.9)),
-    center: true,
+    ...(onScreen && saved?.bounds ? saved.bounds : { width: Math.max(1000, Math.round(area.width * 0.85)), height: Math.max(640, Math.round(area.height * 0.85)), center: true }),
+    show: false,
     minWidth: 860,
     minHeight: 560,
     backgroundColor: acrylic ? "#00000000" : "#10131a",
@@ -98,7 +103,43 @@ function createWindow() {
       checkForUpdates(win.webContents);
     }
   });
+  win.once("ready-to-show", () => {
+    if (!win) return;
+    if (saved?.maximized !== false) win.maximize();
+    win.show();
+  });
+  // Remember size, place and maximized state for next time.
+  const remember = () => {
+    if (!win || win.isMinimized() || win.isFullScreen()) return;
+    writeWindowState({ maximized: win.isMaximized(), bounds: win.isMaximized() ? readWindowState()?.bounds : win.getBounds() });
+  };
+  win.on("resize", remember);
+  win.on("move", remember);
+  win.on("maximize", remember);
+  win.on("unmaximize", remember);
+  win.on("close", remember);
   win.on("closed", () => (win = null));
+}
+
+interface WindowState { maximized: boolean; bounds?: { x: number; y: number; width: number; height: number } }
+const windowStateFile = () => path.join(paths.root, "window.json");
+function readWindowState(): WindowState | null {
+  try {
+    return JSON.parse(fs.readFileSync(windowStateFile(), "utf8")) as WindowState;
+  } catch {
+    return null;
+  }
+}
+let stateTimer: NodeJS.Timeout | null = null;
+function writeWindowState(state: WindowState) {
+  if (stateTimer) clearTimeout(stateTimer);
+  stateTimer = setTimeout(() => {
+    try {
+      fs.writeFileSync(windowStateFile(), JSON.stringify(state));
+    } catch {
+      /* not important */
+    }
+  }, 300);
 }
 
 ipcMain.handle("versions:list", async (_e, includeSnapshots: boolean) => {
