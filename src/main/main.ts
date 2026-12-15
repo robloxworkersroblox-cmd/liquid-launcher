@@ -82,6 +82,10 @@ function createWindow() {
   win = new BrowserWindow({
     ...(onScreen && saved?.bounds ? saved.bounds : { width: Math.max(1000, Math.round(area.width * 0.85)), height: Math.max(640, Math.round(area.height * 0.85)), center: true }),
     show: false,
+    // Our own title bar (dark glass, or light in light mode) with Windows' normal buttons on it,
+    // instead of the system one that turns white when the window is maximized.
+    titleBarStyle: "hidden",
+    titleBarOverlay: titleBarColors(store.getSettings().mode === "light"),
     minWidth: 860,
     minHeight: 560,
     backgroundColor: acrylic ? "#00000000" : "#10131a",
@@ -119,6 +123,13 @@ function createWindow() {
   win.on("unmaximize", remember);
   win.on("close", remember);
   win.on("closed", () => (win = null));
+}
+
+const TITLE_BAR_HEIGHT = 36;
+function titleBarColors(light: boolean) {
+  return light
+    ? { color: "#eef1f8", symbolColor: "#1b1f29", height: TITLE_BAR_HEIGHT }
+    : { color: "#0f131c", symbolColor: "#e8ecf5", height: TITLE_BAR_HEIGHT };
 }
 
 interface WindowState { maximized: boolean; bounds?: { x: number; y: number; width: number; height: number } }
@@ -362,6 +373,13 @@ ipcMain.handle("accounts:remove", (_e, uuid: string) => {
 ipcMain.handle("settings:get", () => store.getSettings());
 ipcMain.handle("settings:set", (_e, patch: Partial<Settings>) => {
   const next = store.saveSettings(patch);
+  if ("mode" in patch && win) {
+    try {
+      win.setTitleBarOverlay(titleBarColors(next.mode === "light"));
+    } catch {
+      /* older Windows: keeps the default */
+    }
+  }
   if ("discordPresence" in patch) updateDiscord();
   return next;
 });

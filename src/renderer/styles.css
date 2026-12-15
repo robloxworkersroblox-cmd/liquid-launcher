@@ -1383,3 +1383,16 @@ html[data-mode="light"] dialog {
 }
 html[data-mode="light"] .crash-details pre, html[data-mode="light"] .det-text { color: #2a3142; }
 html[data-mode="light"] .news-card, html[data-mode="light"] .recent-card, html[data-mode="light"] .bulk-bar { color: var(--text); }
+
+/* ---------- Custom title bar (window buttons are drawn by Windows on the right) ---------- */
+.titlebar {
+  position: fixed; top: 0; left: 0; right: 0; height: 36px; z-index: 40;
+  -webkit-app-region: drag; app-region: drag;
+  background: #0f131c;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+html.acrylic .titlebar { background: #0f131c; }
+html[data-mode="light"] .titlebar { background: #eef1f8; border-bottom-color: rgba(20, 30, 60, 0.08); }
+body { padding-top: 50px; }
+dialog, .ctx-menu, .toasts { -webkit-app-region: no-drag; app-region: no-drag; }
+.toasts { top: 50px; }
