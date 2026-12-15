@@ -15,6 +15,9 @@ import { checkForUpdates, checkNow, initUpdates } from "./updates";
 import { DISCORD_CLIENT_ID, MS_CLIENT_ID } from "./config";
 import { DiscordPresence } from "./discord";
 import { pingServer, resolveAddress, SavedServer, ServerStore } from "./servers";
+import { ModChecker } from "./modcheck";
+import { inspectFile } from "./modfiles";
+import { filesFromArgs, registerFileTypes } from "./filetypes";
 
 const paths = new Paths(path.join(app.getPath("appData"), ".blocklauncher")); // folder name kept so existing instances and worlds stay
 paths.ensure();
@@ -22,6 +25,7 @@ const store = new Store(paths);
 const content = new ContentManager(paths);
 const modpacks = new ModpackInstaller(paths, store, content);
 const servers = new ServerStore(paths);
+const checker = new ModChecker(content);
 const discord = new DiscordPresence(DISCORD_CLIENT_ID);
 /** What each running game is, for Discord ("Minecraft 1.21.4 · Fabric", "On play.example.net"). */
 const playing = new Map<string, { details: string; state?: string; startedAt: number }>();
@@ -131,6 +135,48 @@ ipcMain.handle("modpacks:import", async () => {
   const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
   if (res.canceled || !res.filePaths[0]) return null;
   return modpacks.installFromFile(res.filePaths[0], {}, packProgress);
+});
+
+// ---------- Files opened with the launcher ("Open with", double-click) ----------
+
+/** Files waiting for the window to ask "which instance?". */
+const openedFiles: string[] = [];
+/** Only files the user opened with the launcher can be inspected or installed. */
+const allowedFiles = new Set<string>();
+function allowed(file: unknown): string {
+  if (typeof file !== "string" || !allowedFiles.has(file)) throw new Error("Unknown file");
+  return file;
+}
+function queueFiles(argv: string[]) {
+  const files = filesFromArgs(argv, (p) => fs.existsSync(p)).map((f) => path.resolve(f));
+  if (!files.length) return false;
+  files.forEach((f) => allowedFiles.add(f));
+  openedFiles.push(...files);
+  if (win && !win.webContents.isLoading()) send("files:opened", null);
+  return true;
+}
+ipcMain.handle("files:take", () => openedFiles.splice(0));
+ipcMain.handle("files:inspect", (_e, file: string) => {
+  const info = inspectFile(allowed(file));
+  return {
+    name: info.name,
+    kind: info.kind,
+    mod: info.mod ? { name: info.mod.name, version: info.mod.version, loaders: info.mod.loaders, mc: info.mod.mc ?? null } : null,
+    fits: Object.fromEntries(store.list().map((i) => [i.id, checker.fitFor(info, i)])),
+  };
+});
+ipcMain.handle("files:install", async (_e, file: string, id: string | null) => {
+  const info = inspectFile(allowed(file));
+  if (info.kind === "modpack") return { instance: await modpacks.installFromFile(info.path, {}, packProgress) };
+  if (!id) throw new Error("Pick an instance");
+  return checker.installFile(info.path, store.get(id));
+});
+
+// The pre-launch check: wrong loader, wrong Minecraft version, missing required mods.
+ipcMain.handle("mods:check", (_e, id: string) => checker.check(store.get(id)));
+ipcMain.handle("mods:fix", async (_e, id: string) => {
+  const instance = store.get(id);
+  return checker.fix(instance, await checker.check(instance), contentLog(id)); // fresh check: don't trust a stale list
 });
 
 /** The built-in client ID wins; the settings field is only a developer override when running from source. */
@@ -303,11 +349,20 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on("second-instance", (_e, argv) => {
     if (argv.includes(ALREADY_INSTALLED)) showAlreadyInstalled();
-    else showMain();
+    else {
+      queueFiles(argv);
+      showMain();
+    }
   });
   app.whenReady().then(() => {
     if (process.argv.includes(ALREADY_INSTALLED)) showAlreadyInstalled();
-    else createWindow();
+    else {
+      queueFiles(process.argv);
+      createWindow();
+    }
+    // "Open with → Liquid Launcher" for mods and packs. The portable build registers the .exe the user ran.
+    const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+    if (app.isPackaged && !process.env.LIQUID_NO_FILETYPES) registerFileTypes(exe).catch(() => {});
   });
 }
 app.on("window-all-closed", () => app.quit());

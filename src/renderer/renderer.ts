@@ -104,6 +104,19 @@ interface ServerStatus {
   error?: string;
 }
 
+type Fit = "ok" | "loader" | "version" | "noloader" | null;
+interface OpenedFile {
+  name: string;
+  kind: "mod" | "resourcepack" | "shader" | "modpack" | "cfmodpack" | "unknown";
+  mod: { name?: string; version?: string; loaders: string[]; mc: string | null } | null;
+  fits: Record<string, Fit>;
+}
+type ModIssue =
+  | { kind: "noloader"; count: number }
+  | { kind: "loader"; file: string; name: string; loaders: string[] }
+  | { kind: "version"; file: string; name: string; wants: string }
+  | { kind: "missing"; id: string; name: string; neededBy: string[]; fixable: boolean };
+
 interface Api {
   listVersions(includeSnapshots: boolean): Promise<{ id: string; type: string }[]>;
   listLoaderVersions(loader: Loader, mc: string): Promise<{ version: string; stable: boolean }[]>;
@@ -130,6 +143,12 @@ interface Api {
   installModpack(projectId: string): Promise<UiInstance>;
   importModpack(): Promise<UiInstance | null>;
   onModpackProgress(cb: (p: { stage: string; done: number; total: number }) => void): void;
+  takeOpenedFiles(): Promise<string[]>;
+  onFilesOpened(cb: () => void): void;
+  inspectFile(file: string): Promise<OpenedFile>;
+  installFile(file: string, id: string | null): Promise<{ instance?: UiInstance; kind?: ContentType; name?: string; replaced?: string[] }>;
+  checkMods(id: string): Promise<ModIssue[]>;
+  fixMods(id: string): Promise<{ fixed: string[]; disabled: string[]; failed: string[]; manual: { name: string; url: string }[] }>;
   listAccounts(): Promise<MsAccount[]>;
   signIn(): Promise<MsAccount>;
   removeAccount(uuid: string): Promise<void>;
@@ -652,6 +671,7 @@ async function startGame(id: string, serverId?: string) {
   state.logs.set(id, []);
   renderDetail();
   try {
+    if (!(await preLaunchCheck(inst))) return;
     await bridge.launch(id, serverId);
   } catch (err) {
     const msg = String((err as Error).message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
@@ -1161,8 +1181,10 @@ async function packInstall(key: string, run: () => Promise<UiInstance | null>) {
 }
 
 bridge.onModpackProgress((p) => {
-  $("#pack-stage").textContent = `${stageText(p.stage)}${p.total > 1 ? ` (${p.done}/${p.total})` : ""}`;
-  $("#pack-bar").style.width = p.total ? `${(100 * p.done) / p.total}%` : "0%";
+  for (const which of ["pack", "file"]) {
+    $(`#${which}-stage`).textContent = `${stageText(p.stage)}${p.total > 1 ? ` (${p.done}/${p.total})` : ""}`;
+    $(`#${which}-bar`).style.width = p.total ? `${(100 * p.done) / p.total}%` : "0%";
+  }
 });
 
 $("#open-modpacks").onclick = () => {
@@ -1633,6 +1655,284 @@ document.getElementById("accounts-dialog")!.addEventListener("close", () => {
   if (setDialog.open) renderSettings();
 });
 
+// ---------- Files opened with the launcher ("Open with → Liquid Launcher") ----------
+
+const FILE_ICONS: Record<OpenedFile["kind"], string> = { mod: "🧩", resourcepack: "🎨", shader: "✨", modpack: "📦", cfmodpack: "📦", unknown: "❔" };
+const fileQueue: string[] = [];
+let fileBusy = false;
+
+async function pullOpenedFiles() {
+  fileQueue.push(...(await bridge.takeOpenedFiles().catch(() => [] as string[])));
+  if (!fileBusy) void nextFile();
+}
+bridge.onFilesOpened(() => void pullOpenedFiles());
+
+async function nextFile() {
+  const file = fileQueue.shift();
+  if (!file) return;
+  fileBusy = true;
+  try {
+    await showFileDialog(file);
+  } finally {
+    fileBusy = false;
+    void nextFile();
+  }
+}
+
+function loaderList(loaders: string[]): string {
+  const shown = loaders.includes("fabric") ? loaders.filter((l) => l !== "quilt") : loaders; // Fabric mods run on Quilt too
+  return shown.map((l) => loaderName(l as Loader)).join(" / ");
+}
+
+function fitText(fit: Fit, file: OpenedFile): string {
+  if (fit === "loader") return t("file.fit.loader", { loader: loaderList(file.mod?.loaders ?? []) });
+  if (fit === "version") return t("file.fit.version", { mc: (file.mod?.mc ?? "").match(/\d+\.\d+(\.\d+)?/)?.[0] ?? "?" });
+  if (fit === "noloader") return t("file.fit.noloader");
+  return t("file.fit.ok");
+}
+
+function showFileDialog(file: string): Promise<void> {
+  const dlg = $<HTMLDialogElement>("#file-dialog");
+  const ok = $<HTMLButtonElement>("#file-ok");
+  const cancel = $<HTMLButtonElement>("#file-cancel");
+  const list = $("#file-list");
+  const msg = $("#file-msg");
+  const say = (text: string, tone: "" | "error" | "good" = "") => {
+    msg.textContent = text;
+    msg.className = `file-msg${tone ? ` ${tone}` : ""}`;
+    msg.classList.toggle("hidden", !text);
+  };
+  return new Promise(async (resolve) => {
+    let info: OpenedFile;
+    try {
+      info = await bridge.inspectFile(file);
+    } catch (err) {
+      resolve();
+      return;
+    }
+    let chosen: string | null = null;
+    let busy = false;
+    const kind = info.kind;
+    const fileName = file.split(/[\\/]/).pop() ?? file;
+
+    $("#file-icon").textContent = FILE_ICONS[kind];
+    $("#file-title").textContent = info.mod?.name || info.name;
+    const sub = [t(`file.kind.${kind}`)];
+    if (info.mod) {
+      if (info.mod.loaders.length) sub[0] = t("file.modFor", { loaders: loaderList(info.mod.loaders) });
+      const mc = info.mod.mc?.match(/\d+\.\d+(\.\d+)?/)?.[0];
+      if (mc) sub.push(t("meta.minecraft", { v: mc }));
+      if (info.mod.name) sub.push(fileName);
+    }
+    $("#file-sub").textContent = sub.join(" · ");
+    $("#file-progress-wrap").classList.add("hidden");
+    say("");
+    list.replaceChildren();
+    ok.disabled = cancel.disabled = false;
+    ok.classList.remove("hidden");
+    cancel.textContent = t("common.cancel");
+    ok.textContent = t("file.install");
+
+    const canAdd = kind === "mod" || kind === "resourcepack" || kind === "shader";
+    const ask = $("#file-ask");
+    ask.classList.remove("hidden");
+    if (kind === "modpack") ask.textContent = t("file.askModpack");
+    else if (canAdd && state.instances.length) ask.textContent = t("file.ask");
+    else {
+      ask.classList.add("hidden");
+      ok.classList.add("hidden");
+      cancel.textContent = t("file.close");
+      say(kind === "cfmodpack" ? t("file.cfmodpack") : kind === "unknown" ? t("file.unknown") : t("file.noInstances"), kind === "unknown" ? "error" : "");
+    }
+
+    const renderRows = () => {
+      list.replaceChildren();
+      if (!canAdd) return;
+      const rank = (f: Fit) => (f === "ok" || f === null ? 0 : 1);
+      const rows = [...state.instances].sort((a, b) => rank(info.fits[a.id]) - rank(info.fits[b.id]));
+      for (const inst of rows) {
+        const fit = info.fits[inst.id];
+        const row = el("button", `file-row${inst.id === chosen ? " selected" : ""}`) as HTMLButtonElement;
+        row.type = "button";
+        row.setAttribute("role", "radio");
+        row.setAttribute("aria-checked", String(inst.id === chosen));
+        const text = el("div", "grow");
+        text.append(el("div", "name", inst.name), el("div", "sub", `${inst.mcVersion} · ${loaderName(inst.loader)}`));
+        row.append(el("span", "radio"), text);
+        if (kind === "mod") row.append(el("span", `fit ${fit === "ok" || fit === null ? "ok" : "bad"}`, fitText(fit, info)));
+        row.onclick = () => {
+          if (busy) return;
+          chosen = inst.id;
+          renderRows();
+        };
+        list.append(row);
+      }
+      const fit = chosen ? info.fits[chosen] : null;
+      ok.textContent = fit && fit !== "ok" ? t("file.installAnyway") : t("file.install");
+      ok.disabled = busy || !chosen;
+    };
+    if (canAdd) {
+      const good = (id: string) => info.fits[id] === "ok" || info.fits[id] === null;
+      const sel = state.selected && good(state.selected) ? state.selected : state.instances.find((i) => good(i.id))?.id;
+      chosen = sel ?? state.selected ?? state.instances[0]?.id ?? null;
+      renderRows();
+    }
+
+    const finish = () => {
+      ok.onclick = cancel.onclick = null;
+      dlg.oncancel = null;
+      dlg.close();
+      resolve();
+    };
+    cancel.onclick = finish;
+    dlg.oncancel = (e) => {
+      e.preventDefault();
+      if (!busy) finish();
+    };
+    ok.onclick = async () => {
+      busy = true;
+      ok.disabled = cancel.disabled = true;
+      say(t("file.installing"));
+      if (kind === "modpack") {
+        $("#file-progress-wrap").classList.remove("hidden");
+        $("#file-stage").textContent = t("packs.starting");
+        $("#file-bar").style.width = "0%";
+      }
+      try {
+        const res = await bridge.installFile(file, kind === "modpack" ? null : chosen);
+        const target = res.instance?.id ?? chosen;
+        resetMods();
+        if (target) state.selected = target;
+        await refresh();
+        refreshCounts();
+        const instName = state.instances.find((i) => i.id === target)?.name ?? "";
+        list.replaceChildren();
+        $("#file-ask").classList.add("hidden");
+        $("#file-progress-wrap").classList.add("hidden");
+        let text = kind === "modpack" ? t("file.packDone", { instance: instName }) : t("file.done", { name: res.name ?? info.name, instance: instName });
+        if (res.replaced?.length) text += " " + t("file.replaced");
+        if (kind === "mod" && target && info.fits[target] !== "ok" && info.fits[target] !== null) text += " " + t("file.mightFail");
+        say(text, "good");
+        ok.classList.add("hidden");
+        cancel.textContent = t("file.close");
+        cancel.disabled = false;
+        if (kind !== "modpack" && res.kind) showTab(res.kind);
+      } catch (err) {
+        $("#file-progress-wrap").classList.add("hidden");
+        say(t("file.failed", { msg: errText(err) }), "error");
+        ok.disabled = cancel.disabled = false;
+      } finally {
+        busy = false;
+      }
+    };
+    applyI18n(dlg);
+    if (!dlg.open) dlg.showModal();
+  });
+}
+
+// ---------- Pre-launch mod check ----------
+
+/** Resolves true to go ahead with launching, false to cancel. */
+async function preLaunchCheck(inst: UiInstance): Promise<boolean> {
+  let issues: ModIssue[];
+  try {
+    issues = await bridge.checkMods(inst.id);
+  } catch {
+    return true; // the check never blocks playing
+  }
+  if (!issues.length) return true;
+  return showCheckDialog(inst, issues);
+}
+
+function issueRow(issue: ModIssue, inst: UiInstance): HTMLElement {
+  const li = el("li");
+  const body = el("div", "grow");
+  let ico = "⚠️";
+  if (issue.kind === "noloader") {
+    body.append(el("div", "what", t("check.noloader.what")), el("div", "why", t("check.noloader.why", { n: issue.count })));
+  } else if (issue.kind === "loader") {
+    body.append(el("div", "what", issue.name), el("div", "why", t("check.loader.why", { loaders: loaderList(issue.loaders), loader: loaderName(inst.loader) })));
+  } else if (issue.kind === "version") {
+    body.append(el("div", "what", issue.name), el("div", "why", t("check.version.why", { wants: issue.wants, mc: inst.mcVersion })));
+  } else {
+    ico = "➕";
+    const why = t("check.missing.why", { mods: issue.neededBy.slice(0, 3).join(", ") + (issue.neededBy.length > 3 ? "…" : "") });
+    body.append(el("div", "what", t("check.missing.what", { name: issue.name })), el("div", "why", issue.fixable ? why : `${why}. ${t("check.missing.cant")}`));
+  }
+  li.append(el("span", "ico", ico), body);
+  return li;
+}
+
+function showCheckDialog(inst: UiInstance, first: ModIssue[]): Promise<boolean> {
+  const dlg = $<HTMLDialogElement>("#check-dialog");
+  const fix = $<HTMLButtonElement>("#check-fix");
+  const anyway = $<HTMLButtonElement>("#check-anyway");
+  const cancel = $<HTMLButtonElement>("#check-cancel");
+  const msg = $("#check-msg");
+  const say = (text: string, tone: "" | "error" | "good" = "") => {
+    msg.textContent = text;
+    msg.className = `file-msg${tone ? ` ${tone}` : ""}`;
+    msg.classList.toggle("hidden", !text);
+  };
+  const render = (issues: ModIssue[], canFix: boolean) => {
+    $("#check-text").textContent = t(issues.length === 1 ? "check.text1" : "check.text", { n: issues.length, name: inst.name });
+    $("#check-list").replaceChildren(...issues.map((i) => issueRow(i, inst)));
+    const fixable = issues.some((i) => i.kind === "loader" || i.kind === "version" || (i.kind === "missing" && i.fixable));
+    fix.classList.toggle("hidden", !canFix || !fixable);
+  };
+  render(first, true);
+  say(first.some((i) => i.kind !== "noloader") ? t("check.hint") : "");
+  fix.disabled = anyway.disabled = cancel.disabled = false;
+
+  return new Promise((resolve) => {
+    let busy = false;
+    const finish = (go: boolean) => {
+      fix.onclick = anyway.onclick = cancel.onclick = null;
+      dlg.oncancel = null;
+      dlg.close();
+      resolve(go);
+    };
+    cancel.onclick = () => finish(false);
+    anyway.onclick = () => finish(true);
+    dlg.oncancel = (e) => {
+      e.preventDefault();
+      if (!busy) finish(false);
+    };
+    fix.onclick = async () => {
+      busy = true;
+      fix.disabled = anyway.disabled = cancel.disabled = true;
+      say(t("check.fixing"));
+      try {
+        const r = await bridge.fixMods(inst.id);
+        for (const m of r.manual.slice(0, 3)) bridge.openCurseForge(m.url);
+        const parts: string[] = [];
+        if (r.fixed.length) parts.push(t("check.fixed", { names: r.fixed.join(", ") }));
+        if (r.disabled.length) parts.push(t("check.disabled", { names: r.disabled.join(", ") }));
+        if (r.failed.length) parts.push(t("check.failed", { names: r.failed.join(", ") }));
+        if (r.manual.length) parts.push(t("cf.manual", { names: r.manual.map((m) => m.name).join(", ") }));
+        resetMods();
+        refreshCounts();
+        if (activeTab !== "log") loadMods();
+        const left = await bridge.checkMods(inst.id).catch(() => [] as ModIssue[]);
+        if (!left.length && !r.manual.length) {
+          appendLog(inst.id, parts.join(" "));
+          finish(true);
+          return;
+        }
+        render(left, false);
+        say(parts.join(" ") || t("check.nothing"), left.length ? "error" : "good");
+      } catch (err) {
+        say(t("file.failed", { msg: errText(err) }), "error");
+      } finally {
+        busy = false;
+        fix.disabled = anyway.disabled = cancel.disabled = false;
+      }
+    };
+    applyI18n(dlg);
+    dlg.showModal();
+  });
+}
+
 (async () => {
   state.settings = await bridge.getSettings();
   appInfo = await bridge.appInfo().catch(() => appInfo);
@@ -1642,5 +1942,6 @@ document.getElementById("accounts-dialog")!.addEventListener("close", () => {
   showNickname();
   await refresh();
   refreshCounts();
-  maybeShowWhatsNew();
+  await pullOpenedFiles(); // the launcher was started by opening a mod/pack file
+  if (!fileBusy) maybeShowWhatsNew();
 })();

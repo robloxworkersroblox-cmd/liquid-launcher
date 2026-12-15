@@ -336,6 +336,45 @@
   </dialog>
 
   <!-- Confirm (replaces native confirm(): those leave text fields unable to take typing in Electron) -->
+  <!-- A file opened with the launcher: "Install to which instance?" -->
+  <dialog id="file-dialog" aria-labelledby="file-title">
+    <div class="file-body">
+      <div class="file-head">
+        <div id="file-icon" class="file-icon"></div>
+        <div class="file-head-text">
+          <h2 id="file-title"></h2>
+          <p id="file-sub"></p>
+        </div>
+      </div>
+      <p id="file-ask" class="file-ask"></p>
+      <div id="file-list" class="file-list" role="radiogroup"></div>
+      <div id="file-progress-wrap" class="pack-progress hidden">
+        <div id="file-stage" class="stage"></div>
+        <div class="progress"><div id="file-bar" class="bar"></div></div>
+      </div>
+      <p id="file-msg" class="file-msg hidden"></p>
+      <div class="confirm-actions">
+        <button type="button" id="file-cancel" class="btn btn-ghost" data-i18n="common.cancel">Cancel</button>
+        <button type="button" id="file-ok" class="btn btn-primary" data-i18n="file.install">Install</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Pre-launch mod check -->
+  <dialog id="check-dialog" aria-labelledby="check-title">
+    <div class="check-body">
+      <h2 id="check-title" data-i18n="check.title">Some mods won't work</h2>
+      <p id="check-text" class="check-text"></p>
+      <ul id="check-list" class="check-list"></ul>
+      <p id="check-msg" class="file-msg hidden"></p>
+      <div class="confirm-actions">
+        <button type="button" id="check-cancel" class="btn btn-ghost" data-i18n="common.cancel">Cancel</button>
+        <button type="button" id="check-anyway" class="btn btn-ghost" data-i18n="check.anyway">Play anyway</button>
+        <button type="button" id="check-fix" class="btn btn-primary" data-i18n="check.fix">Fix and play</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="confirm-dialog" aria-labelledby="confirm-title">
     <div class="confirm-body">
       <h2 id="confirm-title"></h2>

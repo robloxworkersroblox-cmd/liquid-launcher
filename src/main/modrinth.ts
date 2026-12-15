@@ -203,6 +203,23 @@ export class ContentManager {
   }
 
   private dir(id: string, type: ContentType) { return path.join(this.paths.instanceGameDir(id), TYPES[type].dir); }
+  folder(instance: Instance, type: ContentType) { return this.dir(instance.id, type); }
+
+  /** Copies a file the user opened into the instance (replacing a file of the same name, enabled or not). */
+  importFile(instance: Instance, type: ContentType, src: string): string {
+    const filename = this.safeName(type, path.basename(src));
+    const dir = this.dir(instance.id, type);
+    fs.mkdirSync(dir, { recursive: true });
+    const dest = path.join(dir, filename);
+    fs.rmSync(`${dest}.disabled`, { force: true });
+    if (path.resolve(src) !== path.resolve(dest)) fs.copyFileSync(src, dest);
+    const index = this.readIndex(instance.id, type);
+    if (index[filename]) {
+      delete index[filename]; // a different file now: identify() will look it up again
+      this.writeIndex(instance.id, type, index);
+    }
+    return filename;
+  }
   private indexFile(id: string, type: ContentType) { return path.join(this.paths.instanceDir(id), TYPES[type].index); }
 
   private readIndex(id: string, type: ContentType): Record<string, IndexEntry> {

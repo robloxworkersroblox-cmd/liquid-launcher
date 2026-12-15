@@ -14,3 +14,19 @@
     Quit
   ${EndIf}
 !macroend
+
+; Uninstalling removes the "Open with → Liquid Launcher" entries the app adds for
+; .jar/.zip/.mrpack (see src/main/filetypes.ts). Updates keep them.
+!macro customUnInstall
+  ${ifNot} ${isUpdated}
+    DeleteRegKey HKCU "Software\Classes\LiquidLauncher.File"
+    DeleteRegKey HKCU "Software\Classes\Applications\${PRODUCT_FILENAME}.exe"
+    DeleteRegValue HKCU "Software\Classes\.jar\OpenWithProgids" "LiquidLauncher.File"
+    DeleteRegValue HKCU "Software\Classes\.zip\OpenWithProgids" "LiquidLauncher.File"
+    DeleteRegValue HKCU "Software\Classes\.mrpack\OpenWithProgids" "LiquidLauncher.File"
+    ReadRegStr $R0 HKCU "Software\Classes\.mrpack" ""
+    ${If} $R0 == "LiquidLauncher.File"
+      DeleteRegValue HKCU "Software\Classes\.mrpack" ""
+    ${EndIf}
+  ${endIf}
+!macroend

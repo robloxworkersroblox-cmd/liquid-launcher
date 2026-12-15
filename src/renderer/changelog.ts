@@ -10,6 +10,24 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.8.0",
+    date: "2026-12-15",
+    notes: {
+      en: [
+        "Install mods without touching folders: right-click a .jar, .zip or .mrpack → Open with → Liquid Launcher, then pick the instance",
+        "The instance list shows which instances a mod works in (right loader and Minecraft version)",
+        "Before playing, the launcher checks your mods: wrong loader, wrong Minecraft version or missing required mods",
+        "\"Fix and play\" downloads the right versions and the missing mods; mods with no working version are turned off, not deleted",
+      ],
+      ru: [
+        "Моды без возни с папками: правый клик по .jar, .zip или .mrpack → Открыть с помощью → Liquid Launcher, затем выберите сборку",
+        "В списке сборок видно, где мод будет работать (нужный загрузчик и версия Minecraft)",
+        "Перед запуском лаунчер проверяет моды: не тот загрузчик, не та версия Minecraft или не хватает нужных модов",
+        "«Исправить и играть» скачает подходящие версии и недостающие моды; моды без рабочей версии выключаются, а не удаляются",
+      ],
+    },
+  },
+  {
     version: "0.7.1",
     date: "2026-12-15",
     notes: {
