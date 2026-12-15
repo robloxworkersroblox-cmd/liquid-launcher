@@ -282,9 +282,9 @@ const STRINGS: Record<string, Record<string, string>> = {
     "file.mightFail": "It may not work there: the launcher will tell you when you press Play.",
     "file.failed": "Something went wrong: {msg}",
 
-    "boost.title": "⚡ Performance boost",
+    "boost.title": "🥔 Potato mode",
     "boost.apply": "Boost",
-    "detail.boost": "⚡ Boost FPS",
+    "detail.boost": "🥔 Potato mode",
     "boost.checking": "Looking for what fits this instance…",
     "boost.text": "This adds well-known performance mods that work with this instance and sets the memory for your PC. Nothing is removed.",
     "boost.vanilla": "Vanilla instances can't use FPS mods (they need Fabric, Forge, NeoForge or Quilt). The memory can still be set for your PC.",
@@ -607,9 +607,9 @@ const STRINGS: Record<string, Record<string, string>> = {
     "file.mightFail": "Там он может не работать: лаунчер предупредит, когда вы нажмёте «Играть».",
     "file.failed": "Что-то пошло не так: {msg}",
 
-    "boost.title": "⚡ Ускорение",
+    "boost.title": "🥔 Режим картошки",
     "boost.apply": "Ускорить",
-    "detail.boost": "⚡ Больше FPS",
+    "detail.boost": "🥔 Режим картошки",
     "boost.checking": "Ищем, что подходит этой сборке…",
     "boost.text": "Будут добавлены проверенные моды для производительности, подходящие этой сборке, и выставлена память под ваш ПК. Ничего не удаляется.",
     "boost.vanilla": "В ванильной сборке моды для FPS не работают (нужен Fabric, Forge, NeoForge или Quilt). Память под ваш ПК всё равно можно настроить.",
