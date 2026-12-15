@@ -4,7 +4,8 @@ import { Paths } from "./core/paths";
 import { downloadFile, sha1File } from "./core/http";
 import { Instance, LoaderType } from "./core/instances";
 import {
-  bestCfFile, cfIdOf, cfPageUrl, cfSha1, CfSearchHit, CurseForgeBlockedError, getCfMod, isCurseForgeId, searchCurseForge,
+  bestCfFile, cfDownloadAllowed, cfIdOf, cfPageUrl, cfSha1, CfSearchHit, getCfFiles, getCfMod, getCfMods, isCurseForgeId,
+  searchCurseForge,
 } from "./curseforge";
 
 export const API = "https://api.modrinth.com/v2";
@@ -125,15 +126,22 @@ interface MrProject {
   icon_url?: string | null;
 }
 
-/** What we know about a file we installed from Modrinth. Stored next to the instance, one index per type. */
+/**
+ * What we know about an installed file. Stored next to the instance, one index per type.
+ * Modrinth entries keep their title/version/icon. CurseForge entries keep only ids
+ * (CurseForge doesn't allow caching its data): the rest is fetched live in listLive().
+ */
 export interface IndexEntry {
   projectId: string;
   versionId: string;
-  title: string;
-  versionNumber: string;
+  title?: string;
+  versionNumber?: string;
   iconUrl?: string | null;
   dependency?: boolean; // installed automatically as a dependency
   source?: "curseforge"; // absent = Modrinth
+  // Live-only (never saved): author and official page, for attribution.
+  author?: string;
+  pageUrl?: string;
 }
 
 export interface InstalledItem {
@@ -141,6 +149,24 @@ export interface InstalledItem {
   enabled: boolean;
   size: number;
   meta?: IndexEntry;
+}
+
+/** Something that has to be downloaded by hand from CurseForge (its author disallows other launchers). */
+export interface ManualDownload {
+  name: string;
+  url: string;
+}
+
+export interface InstallResult {
+  installed: string[];
+  manual: ManualDownload[];
+}
+
+/** CurseForge entries are reduced to ids before saving (and when read, in case an older version saved more). */
+function idsOnly(e: IndexEntry): IndexEntry {
+  return e.source === "curseforge"
+    ? { projectId: e.projectId, versionId: e.versionId, source: "curseforge", ...(e.dependency ? { dependency: true } : {}) }
+    : e;
 }
 
 const SHADER_LOADER: Partial<Record<LoaderType, string>> = { fabric: "iris", quilt: "iris", neoforge: "iris", forge: "oculus" };
@@ -180,10 +206,47 @@ export class ContentManager {
   private indexFile(id: string, type: ContentType) { return path.join(this.paths.instanceDir(id), TYPES[type].index); }
 
   private readIndex(id: string, type: ContentType): Record<string, IndexEntry> {
-    try { return JSON.parse(fs.readFileSync(this.indexFile(id, type), "utf8")); } catch { return {}; }
+    try {
+      const raw = JSON.parse(fs.readFileSync(this.indexFile(id, type), "utf8")) as Record<string, IndexEntry>;
+      return Object.fromEntries(Object.entries(raw).map(([k, e]) => [k, idsOnly(e)]));
+    } catch {
+      return {};
+    }
   }
   private writeIndex(id: string, type: ContentType, index: Record<string, IndexEntry>) {
-    fs.writeFileSync(this.indexFile(id, type), JSON.stringify(index, null, 2));
+    const clean = Object.fromEntries(Object.entries(index).map(([k, e]) => [k, idsOnly(e)]));
+    fs.writeFileSync(this.indexFile(id, type), JSON.stringify(clean, null, 2));
+  }
+
+  /** The installed list with CurseForge names, authors, versions, icons and pages fetched live. */
+  async listLive(instance: Instance, type: ContentType): Promise<InstalledItem[]> {
+    const items = this.list(instance, type);
+    const cf = items.filter((i) => i.meta?.source === "curseforge");
+    if (!cf.length) return items;
+    try {
+      const [mods, files] = await Promise.all([
+        getCfMods([...new Set(cf.map((i) => cfIdOf(i.meta!.projectId)))]),
+        getCfFiles(cf.map((i) => Number(i.meta!.versionId)).filter(Boolean)),
+      ]);
+      const modById = new Map(mods.map((m) => [m.id, m]));
+      const fileById = new Map(files.map((f) => [f.id, f]));
+      for (const item of cf) {
+        const mod = modById.get(cfIdOf(item.meta!.projectId));
+        const file = fileById.get(Number(item.meta!.versionId));
+        if (!mod) continue;
+        item.meta = {
+          ...item.meta!,
+          title: mod.name,
+          author: mod.authors?.[0]?.name,
+          iconUrl: mod.logo?.thumbnailUrl ?? null,
+          versionNumber: file?.displayName,
+          pageUrl: cfPageUrl(type, mod),
+        };
+      }
+    } catch {
+      /* offline: show file names */
+    }
+    return items.sort((a, b) => (a.meta?.title ?? a.filename).localeCompare(b.meta?.title ?? b.filename));
   }
 
   private safeName(type: ContentType, filename: string): string {
@@ -251,8 +314,9 @@ export class ContentManager {
    * Installs a project (and, for mods, its required dependencies). Replaces an older file
    * of the same project. Returns the titles installed.
    */
-  async install(instance: Instance, type: ContentType, projectId: string, log: (msg: string) => void): Promise<string[]> {
+  async install(instance: Instance, type: ContentType, projectId: string, log: (msg: string) => void): Promise<InstallResult> {
     const installed: string[] = [];
+    const manual: ManualDownload[] = [];
     const seen = new Set<string>();
     const index = this.readIndex(instance.id, type);
     const present = new Set(this.installedProjects(instance, type));
@@ -319,9 +383,11 @@ export class ContentManager {
         if (asDependency) { log(`Skipped dependency: ${msg}`); return; }
         throw new Error(msg);
       }
-      if (!file.downloadUrl) {
-        if (asDependency) { log(`Skipped dependency ${mod.name}: its author only allows downloads on curseforge.com`); return; }
-        throw new CurseForgeBlockedError(mod.name, cfPageUrl(type, mod, file.id));
+      if (!cfDownloadAllowed(mod, file)) {
+        // The author disallows third-party downloads: never fetch it, send the user to the official page.
+        log(`${mod.name}: its author only allows downloads on curseforge.com`);
+        manual.push({ name: mod.name, url: cfPageUrl(type, mod, file.id) });
+        return;
       }
       const filename = this.safeName(type, file.fileName);
       for (const [oldFile, entry] of Object.entries(index)) {
@@ -334,15 +400,7 @@ export class ContentManager {
       const dest = path.join(this.dir(instance.id, type), filename);
       fs.rmSync(`${dest}.disabled`, { force: true });
       await downloadFile({ url: file.downloadUrl, dest, sha1: cfSha1(file), size: file.fileLength });
-      index[filename] = {
-        projectId: pid,
-        versionId: String(file.id),
-        title: mod.name,
-        versionNumber: file.displayName,
-        iconUrl: mod.logo?.thumbnailUrl ?? null,
-        dependency: asDependency || undefined,
-        source: "curseforge",
-      };
+      index[filename] = { projectId: pid, versionId: String(file.id), dependency: asDependency || undefined, source: "curseforge" };
       this.writeIndex(instance.id, type, index);
       installed.push(mod.name);
       if (type !== "mod") return;
@@ -352,7 +410,7 @@ export class ContentManager {
     };
 
     await installOne(projectId, null, false);
-    return installed;
+    return { installed, manual };
   }
 
   /** Checks Modrinth for newer compatible versions of installed items. */

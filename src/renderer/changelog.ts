@@ -10,6 +10,22 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.7.1",
+    date: "2026-12-15",
+    notes: {
+      en: [
+        "CurseForge: the author's name and the CurseForge badge now link to the official project page",
+        "CurseForge: if an author only allows downloads on curseforge.com, the official page opens in your browser (also for dependencies)",
+        "CurseForge: mod names, versions and icons are no longer saved; they're loaded live from CurseForge",
+      ],
+      ru: [
+        "CurseForge: имя автора и значок CurseForge теперь ведут на официальную страницу проекта",
+        "CurseForge: если автор разрешает скачивание только на curseforge.com, официальная страница открывается в браузере (и для зависимостей)",
+        "CurseForge: названия, версии и иконки модов больше не сохраняются — они загружаются с CurseForge при показе",
+      ],
+    },
+  },
+  {
     version: "0.7.0",
     date: "2026-12-15",
     notes: {

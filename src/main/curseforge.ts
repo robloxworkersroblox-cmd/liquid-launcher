@@ -3,9 +3,21 @@ import { secrets } from "./secrets";
 
 /*
  * CurseForge (Core API, https://docs.curseforge.com/rest-api/). Projects from CurseForge
- * are stored with ids like "cf:238222" so they live next to Modrinth ones in the same index.
+ * use ids like "cf:238222" so they live next to Modrinth ones in the same index.
  * Without a key, or while CurseForge refuses search for the key, CurseForge results are
  * simply left out of the Catalog.
+ *
+ * CurseForge terms, as followed here:
+ *  - No caching or mirroring: nothing from the API is saved by the launcher except the ids
+ *    needed to know what's installed (project id, file id). Names, authors, versions and
+ *    icons are fetched live each time; icons load straight from CurseForge's CDN.
+ *    The only file written is the installed mod itself, in the instance's own folder.
+ *  - allowModDistribution: files whose author disallows third-party downloads (flag false or
+ *    no downloadUrl) are never downloaded; the official CurseForge page opens instead.
+ *  - Attribution: the author's name and a link to the official project page are shown.
+ *  - Requests go straight from this computer to api.curseforge.com with Node's fetch: no
+ *    proxy agent is configured and no request is routed through any other server.
+ *  - The API key is added at build time from a git-ignored .env file and never logged.
  */
 
 const API = "https://api.curseforge.com/v1";
@@ -33,6 +45,8 @@ export interface CfMod {
   authors?: { name: string }[];
   classId?: number;
   links?: { websiteUrl?: string };
+  /** false when the author doesn't allow downloads outside curseforge.com */
+  allowModDistribution?: boolean | null;
 }
 
 export interface CfFile {
@@ -47,13 +61,6 @@ export interface CfFile {
   hashes: { value: string; algo: 1 | 2 }[]; // 1 = sha1, 2 = md5
   gameVersions: string[];
   dependencies: { modId: number; relationType: number }[]; // 3 = required
-}
-
-/** Thrown when an author only allows downloads on the CurseForge website. */
-export class CurseForgeBlockedError extends Error {
-  constructor(public modName: string, public pageUrl: string) {
-    super(`CF_BLOCKED ${pageUrl} ${modName}`);
-  }
 }
 
 export const curseforgeAvailable = () => !!secrets().curseforgeKey;
@@ -88,6 +95,7 @@ export interface CfSearchHit {
   date_modified: string;
   categories: string[];
   source: "curseforge";
+  page_url: string; // official CurseForge project page, for attribution
 }
 
 /** One page of CurseForge results, or null when CurseForge isn't available right now. */
@@ -133,6 +141,7 @@ export async function searchCurseForge(
         date_modified: m.dateModified,
         categories: [],
         source: "curseforge",
+        page_url: cfPageUrl(type, m),
       })),
     };
   } catch {
@@ -142,6 +151,21 @@ export async function searchCurseForge(
 
 export function getCfMod(id: number): Promise<CfMod> {
   return cf<CfMod>(`/mods/${id}`);
+}
+
+/** Several projects in one request (live details for the installed list). */
+export function getCfMods(ids: number[]): Promise<CfMod[]> {
+  return ids.length ? cf<CfMod[]>("/mods", { modIds: ids }) : Promise.resolve([]);
+}
+
+/** Several files in one request (live version names for the installed list). */
+export function getCfFiles(ids: number[]): Promise<CfFile[]> {
+  return ids.length ? cf<CfFile[]>("/mods/files", { fileIds: ids }) : Promise.resolve([]);
+}
+
+/** True when CurseForge allows the launcher to download this file itself. */
+export function cfDownloadAllowed(mod: CfMod, file: CfFile): file is CfFile & { downloadUrl: string } {
+  return mod.allowModDistribution !== false && !!file.downloadUrl;
 }
 
 /** Newest fitting file for this instance, preferring full releases. Packs and shaders fall back to any version. */

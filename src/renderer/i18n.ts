@@ -252,6 +252,7 @@ const STRINGS: Record<string, Record<string, string>> = {
     "cf.blockedTitle": "{name} can't be downloaded here",
     "cf.blockedText": "Its author only allows downloads on the CurseForge website. Download it there, then put the file in this instance's folder (Open folder).",
     "cf.open": "Open CurseForge",
+    "cf.manual": "{names}: the author only allows downloads on CurseForge, so the official page opened in your browser. Download the file there and put it in this instance's folder (Open folder).",
 
     // "Already installed" window
     "installed.title": "Already installed",
@@ -488,6 +489,7 @@ const STRINGS: Record<string, Record<string, string>> = {
     "cf.blockedTitle": "{name} нельзя скачать здесь",
     "cf.blockedText": "Автор разрешает скачивание только на сайте CurseForge. Скачайте файл там и положите его в папку этой сборки (Открыть папку).",
     "cf.open": "Открыть CurseForge",
+    "cf.manual": "{names}: автор разрешает скачивание только на CurseForge, поэтому официальная страница открылась в браузере. Скачайте файл там и положите его в папку этой сборки (Открыть папку).",
 
     "installed.title": "Уже установлено",
     "installed.text": "Liquid Launcher {v} уже установлен на этом компьютере. Устанавливать нечего.",

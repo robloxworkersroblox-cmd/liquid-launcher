@@ -61,13 +61,24 @@ interface ModHit {
   icon_url?: string | null;
   date_modified: string;
   source?: "modrinth" | "curseforge";
+  page_url?: string;
 }
 
 interface InstalledMod {
   filename: string;
   enabled: boolean;
   size: number;
-  meta?: { projectId: string; versionId: string; title: string; versionNumber: string; iconUrl?: string | null; dependency?: boolean; source?: "curseforge" };
+  meta?: {
+    projectId: string;
+    versionId: string;
+    title?: string;
+    versionNumber?: string;
+    iconUrl?: string | null;
+    dependency?: boolean;
+    source?: "curseforge";
+    author?: string;
+    pageUrl?: string;
+  };
 }
 
 type UpdateEvent =
@@ -109,7 +120,7 @@ interface Api {
   openCurseForge(url: string): Promise<void>;
   listContent(id: string, type: string): Promise<InstalledMod[]>;
   installedProjects(id: string, type: string): Promise<string[]>;
-  installContent(id: string, type: string, projectId: string): Promise<string[]>;
+  installContent(id: string, type: string, projectId: string): Promise<{ installed: string[]; manual: { name: string; url: string }[] }>;
   setContentEnabled(id: string, type: string, file: string, on: boolean): Promise<void>;
   removeContent(id: string, type: string, file: string): Promise<void>;
   checkContentUpdates(id: string, type: string): Promise<Record<string, string>>;
@@ -725,10 +736,41 @@ function compact(n: number): string {
   return Intl.NumberFormat(tLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
 }
 
-/** Small badge saying which site a result comes from. */
-function sourceBadge(source?: "modrinth" | "curseforge"): HTMLElement {
+/** Small badge saying which site a result comes from; for CurseForge it links to the official project page. */
+function sourceBadge(source?: "modrinth" | "curseforge", pageUrl?: string): HTMLElement {
   const cf = source === "curseforge";
+  if (cf && pageUrl) {
+    const a = el("button", "src-badge cf link", "CurseForge ↗") as HTMLButtonElement;
+    a.type = "button";
+    a.title = pageUrl;
+    a.onclick = (e) => {
+      e.stopPropagation();
+      bridge.openCurseForge(pageUrl);
+    };
+    return a;
+  }
   return el("span", `src-badge ${cf ? "cf" : "mr"}`, cf ? "CurseForge" : "Modrinth");
+}
+
+/** "by <author>": for CurseForge, a link to the official project page (attribution). */
+function authorLine(author: string | undefined, pageUrl?: string): HTMLElement {
+  const text = t("mods.by", { author: author ?? "?" });
+  if (!pageUrl) return el("span", "by", text);
+  const a = el("button", "by by-link", text) as HTMLButtonElement;
+  a.type = "button";
+  a.title = pageUrl;
+  a.onclick = (e) => {
+    e.stopPropagation();
+    bridge.openCurseForge(pageUrl);
+  };
+  return a;
+}
+
+/** Files CurseForge authors keep off other launchers: open their official pages and say so. */
+function handleManual(manual: { name: string; url: string }[]) {
+  if (!manual.length) return;
+  for (const m of manual.slice(0, 3)) bridge.openCurseForge(m.url);
+  mods.error = t("cf.manual", { names: manual.map((m) => m.name).join(", ") });
 }
 
 function modIcon(url: string | null | undefined, title: string): HTMLElement {
@@ -835,8 +877,8 @@ async function renderShaderBanner() {
     btn.disabled = true;
     btn.textContent = t("mods.installing");
     try {
-      const titles = await bridge.installContent(inst.id, "mod", status.slug!);
-      appendLog(inst.id, t("mods.installedWith", { a: titles[0], b: titles.slice(1).join(", ") || "—" }));
+      const res = await bridge.installContent(inst.id, "mod", status.slug!);
+      appendLog(inst.id, t("mods.installedWith", { a: res.installed[0], b: res.installed.slice(1).join(", ") || "—" }));
       await refreshCounts();
     } catch (err) {
       mods.error = errText(err);
@@ -894,7 +936,7 @@ function renderHit(inst: UiInstance, hit: ModHit): HTMLElement {
   const li = el("li", "mod");
   const body = el("div", "mod-body");
   const title = el("div", "mod-title", hit.title);
-  title.append(el("span", "by", t("mods.by", { author: hit.author })), sourceBadge(hit.source));
+  title.append(authorLine(hit.author, hit.source === "curseforge" ? hit.page_url : undefined), sourceBadge(hit.source, hit.page_url));
   body.append(
     title,
     el("div", "mod-desc", hit.description),
@@ -910,21 +952,12 @@ function renderHit(inst: UiInstance, hit: ModHit): HTMLElement {
     mods.busy.add(hit.project_id);
     renderMods();
     try {
-      const titles = await bridge.installContent(inst.id, type, hit.project_id);
-      if (titles.length > 1) appendLog(inst.id, t("mods.installedWith", { a: titles[0], b: titles.slice(1).join(", ") }));
+      const res = await bridge.installContent(inst.id, type, hit.project_id);
+      if (res.installed.length > 1) appendLog(inst.id, t("mods.installedWith", { a: res.installed[0], b: res.installed.slice(1).join(", ") }));
       await refreshInstalled();
+      handleManual(res.manual);
     } catch (err) {
-      const msg = errText(err);
-      const blocked = msg.match(/^CF_BLOCKED (\S+) (.*)$/);
-      if (blocked) {
-        // The author only allows downloads on curseforge.com: offer to open the page instead.
-        mods.busy.delete(hit.project_id);
-        renderMods();
-        const open = await askConfirm({ title: t("cf.blockedTitle", { name: blocked[2] }), text: t("cf.blockedText"), ok: t("cf.open") });
-        if (open) bridge.openCurseForge(blocked[1]);
-      } else {
-        mods.error = t("mods.installFail", { name: hit.title, err: msg });
-      }
+      mods.error = t("mods.installFail", { name: hit.title, err: errText(err) });
     } finally {
       mods.busy.delete(hit.project_id);
       renderMods();
@@ -944,7 +977,7 @@ function renderInstalled(inst: UiInstance, mod: InstalledMod): HTMLElement {
   const title = el("div", "mod-title", name);
   if (mod.meta?.dependency) title.append(el("span", "tag", t("mods.tagDep")));
   if (!mod.meta) title.append(el("span", "tag", t("mods.tagManual")));
-  if (mod.meta?.source === "curseforge") title.append(sourceBadge("curseforge"));
+  if (mod.meta?.source === "curseforge") title.append(authorLine(mod.meta.author, mod.meta.pageUrl), sourceBadge("curseforge", mod.meta.pageUrl));
   const sub = el("div", "mod-sub");
   if (mod.meta) sub.append(el("span", "", mod.meta.versionNumber));
   sub.append(el("span", "", mod.filename));

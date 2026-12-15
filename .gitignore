@@ -1,5 +1,7 @@
 node_modules/
 dist/
 release/
-# CurseForge API key: private, never commit
+# Secrets: never commit
+.env
+.env.*
 curseforge.key

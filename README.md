@@ -15,7 +15,7 @@ The source is published so you can see exactly what the launcher does. It is **n
 - Modpacks: browse Modrinth modpacks and install one as a ready-to-play instance, or import a `.mrpack` file.
 - Resource packs and Shaders tabs (Shaders offers to install Iris/Oculus).
 - Patch notes: "What's new" after updates and a full list in Settings (edit `src/renderer/changelog.ts` for each release).
-- CurseForge in the Catalog (needs a CurseForge API key at build time: put it in a git-ignored `curseforge.key` file or the `CURSEFORGE_API_KEY` environment variable; it is packed into the app, never committed).
+- CurseForge in the Catalog (needs a CurseForge API key at build time: put `CURSEFORGE_API_KEY=...` in a git-ignored `.env` file or set it as an environment variable; it is packed into the app at build time, never committed or logged. CurseForge data isn't cached: only ids of installed files are kept, everything else is fetched live, and files whose authors disallow third-party downloads open on curseforge.com instead).
 - Mods tab: browse and search Modrinth filtered to the instance's loader and game version, one-click install with required dependencies, enable/disable, remove, and update checks. Mods added by hand to the `mods` folder show up too.
 - Mod loaders: **Fabric** and **Quilt** (via their meta APIs), **Forge** and **NeoForge** (runs the official installer headlessly; Forge 1.12.2 and older are unpacked directly).
 

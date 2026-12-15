@@ -107,7 +107,7 @@ function contentType(t: unknown): ContentType {
   return t as ContentType;
 }
 ipcMain.handle("content:search", (_e, id: string, type: string, params: SearchParams) => content.search(store.get(id), contentType(type), params));
-ipcMain.handle("content:list", (_e, id: string, type: string) => content.list(store.get(id), contentType(type)));
+ipcMain.handle("content:list", (_e, id: string, type: string) => content.listLive(store.get(id), contentType(type)));
 ipcMain.handle("content:installedProjects", (_e, id: string, type: string) => content.installedProjects(store.get(id), contentType(type)));
 ipcMain.handle("content:install", (_e, id: string, type: string, projectId: string) =>
   content.install(store.get(id), contentType(type), projectId, contentLog(id)),
