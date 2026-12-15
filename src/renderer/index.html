@@ -63,6 +63,7 @@
         </div>
         <div class="actions">
           <button id="d-boost" class="btn btn-ghost" data-i18n="detail.boost">🥔 Potato mode</button>
+          <button id="d-share" class="btn btn-ghost" data-i18n="detail.share">Share</button>
           <button id="d-copy" class="btn btn-ghost" data-i18n="detail.copy">Copy</button>
           <button id="d-folder" class="btn btn-ghost" data-i18n="detail.folder">Open folder</button>
           <button id="d-edit" class="btn btn-ghost" data-i18n="detail.edit">Edit</button>
@@ -199,6 +200,17 @@
           <div class="set-row">
             <span class="set-label" data-i18n="set.language">Language</span>
             <div id="lang-pick" class="pill-group set-lang" role="radiogroup"></div>
+          </div>
+          <div class="set-row">
+            <span class="set-label" data-i18n="set.mode">Appearance</span>
+            <div id="mode-pick" class="pill-group" role="radiogroup">
+              <button type="button" class="pill" data-mode="dark" data-i18n="mode.dark">Dark</button>
+              <button type="button" class="pill" data-mode="light" data-i18n="mode.light">Light</button>
+            </div>
+          </div>
+          <div class="set-row set-col">
+            <div class="set-row-top"><span class="set-label" data-i18n="set.uiSize">Interface size</span><span id="ui-size-value" class="set-value">100%</span></div>
+            <input type="range" id="set-ui-size" min="80" max="130" step="5" />
           </div>
           <div class="set-row">
             <span class="set-label" data-i18n="set.theme">Accent colour</span>
@@ -528,6 +540,21 @@
       <div class="confirm-actions">
         <button type="button" id="det-page" class="btn btn-ghost" data-i18n="det.page">Open website</button>
         <button type="button" id="det-install" class="btn btn-primary" data-i18n="mods.install">Install</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Crash helper -->
+  <dialog id="crash-dialog" aria-labelledby="crash-title">
+    <div class="check-body">
+      <h2 id="crash-title" data-i18n="crash.title">Minecraft crashed</h2>
+      <p id="crash-text" class="crash-text"></p>
+      <div id="crash-fixes" class="crash-fixes"></div>
+      <p id="crash-msg" class="file-msg hidden"></p>
+      <details class="crash-details"><summary data-i18n="crash.details">Show the error</summary><pre id="crash-log"></pre></details>
+      <div class="confirm-actions">
+        <button type="button" id="crash-close" class="btn btn-ghost" data-i18n="file.close">Done</button>
+        <button type="button" id="crash-play" class="btn btn-primary hidden" data-i18n="crash.playAgain">Play again</button>
       </div>
     </div>
   </dialog>

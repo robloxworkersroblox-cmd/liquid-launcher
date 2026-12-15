@@ -25,6 +25,8 @@ interface UiSettings {
   skinSlim?: boolean;
   theme?: string;
   background?: string;
+  mode?: string;
+  uiScale?: number;
   username: string;
   memoryMb: number;
   javaPath: string;
@@ -123,6 +125,16 @@ type ModIssue =
   | { kind: "version"; file: string; name: string; wants: string }
   | { kind: "missing"; id: string; name: string; neededBy: string[]; fixable: boolean };
 
+type CrashFix =
+  | { kind: "memory"; mb: number }
+  | { kind: "lessMemory"; mb: number }
+  | { kind: "java" }
+  | { kind: "disable"; file: string; name: string }
+  | { kind: "modcheck" }
+  | { kind: "safe" }
+  | { kind: "repair" };
+interface CrashInfo { cause: string; mod?: string; fixes: CrashFix[]; tail: string }
+
 interface Api {
   listVersions(includeSnapshots: boolean): Promise<{ id: string; type: string }[]>;
   listLoaderVersions(loader: Loader, mc: string): Promise<{ version: string; stable: boolean }[]>;
@@ -195,6 +207,9 @@ interface Api {
   onProgress(cb: (p: { id: string; stage: string; done: number; total: number }) => void): void;
   onLog(cb: (p: { id: string; line: string }) => void): void;
   onState(cb: (p: { id: string; running: boolean; code?: number }) => void): void;
+  onCrash(cb: (p: { id: string; info: CrashInfo }) => void): void;
+  crashFix(id: string, fix: CrashFix): Promise<void>;
+  shareInstance(id: string): Promise<{ path: string; files: number; skippedCurseForge: string[] } | null>;
 }
 
 const bridge = (window as unknown as { api: Api }).api;
@@ -605,6 +620,9 @@ function applyLook(s: UiSettings | null) {
   if (theme) document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;
   document.documentElement.dataset.bg = s?.background ?? "calm";
+  document.documentElement.dataset.mode = s?.mode === "light" ? "light" : "dark";
+  const scale = Math.min(130, Math.max(80, s?.uiScale ?? 100));
+  (document.documentElement.style as CSSStyleDeclaration & { zoom: string }).zoom = scale === 100 ? "" : String(scale / 100);
 }
 function renderThemePick() {
   const cur = state.settings?.theme ?? "green";
@@ -624,7 +642,31 @@ function renderThemePick() {
     }),
   );
   $<HTMLSelectElement>("#set-background").value = state.settings?.background ?? "calm";
+  const mode = state.settings?.mode === "light" ? "light" : "dark";
+  document.querySelectorAll<HTMLButtonElement>("#mode-pick .pill").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+  const size = state.settings?.uiScale ?? 100;
+  const slider = $<HTMLInputElement>("#set-ui-size");
+  slider.value = String(size);
+  slider.style.setProperty("--fill", `${((size - 80) / 50) * 100}%`);
+  $("#ui-size-value").textContent = `${size}%`;
 }
+document.querySelectorAll<HTMLButtonElement>("#mode-pick .pill").forEach((b) => {
+  b.onclick = async () => {
+    await saveSetting({ mode: b.dataset.mode });
+    applyLook(state.settings);
+    renderThemePick();
+  };
+});
+// Size: preview while dragging, save when let go (so the slider doesn't jump under the mouse).
+$<HTMLInputElement>("#set-ui-size").oninput = (e) => {
+  const v = Number((e.target as HTMLInputElement).value);
+  $("#ui-size-value").textContent = `${v}%`;
+  (e.target as HTMLInputElement).style.setProperty("--fill", `${((v - 80) / 50) * 100}%`);
+};
+$<HTMLInputElement>("#set-ui-size").onchange = async (e) => {
+  await saveSetting({ uiScale: Number((e.target as HTMLInputElement).value) });
+  applyLook(state.settings);
+};
 $<HTMLSelectElement>("#set-background").onchange = async (e) => {
   await saveSetting({ background: (e.target as HTMLSelectElement).value });
   applyLook(state.settings);
@@ -2440,6 +2482,7 @@ function openInstanceMenu(inst: UiInstance, x: number, y: number) {
     ...(inst.loader !== "vanilla" ? ([[`🛟  ${t("safe.button")}`, () => (select(inst.id), $("#d-safe").click())]] as [string, () => void][]) : []),
     [`🥔  ${t("detail.boost").replace(/^🥔\s*/, "")}`, () => (select(inst.id), $("#d-boost").click())],
     [`⧉  ${t("detail.copy")}`, () => (select(inst.id), $("#d-copy").click())],
+    [`📤  ${t("detail.share")}`, () => (select(inst.id), $("#d-share").click())],
     [`✎  ${t("detail.edit")}`, () => (select(inst.id), openInstanceDialog(state.instances.find((i) => i.id === inst.id)!))],
     [`📁  ${t("detail.folder")}`, () => bridge.openFolder(inst.id)],
     [`🗑  ${t("detail.delete")}`, () => (select(inst.id), $("#d-delete").click()), "danger"],
@@ -2469,6 +2512,114 @@ document.addEventListener("pointerdown", (e) => {
 });
 document.addEventListener("keydown", (e) => e.key === "Escape" && closeMenu());
 window.addEventListener("blur", closeMenu);
+
+// ---------- Smooth closing: dialogs slide away before they close ----------
+
+const realClose = HTMLDialogElement.prototype.close;
+const realShowModal = HTMLDialogElement.prototype.showModal;
+const closing = new WeakMap<HTMLDialogElement, number>();
+HTMLDialogElement.prototype.close = function (this: HTMLDialogElement, rv?: string) {
+  if (!this.open || closing.has(this) || matchMedia("(prefers-reduced-motion: reduce)").matches) return realClose.call(this, rv);
+  this.classList.add("closing");
+  closing.set(this, window.setTimeout(() => {
+    closing.delete(this);
+    this.classList.remove("closing");
+    realClose.call(this, rv);
+  }, 200));
+};
+HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+  const timer = closing.get(this);
+  if (timer !== undefined) {
+    // Re-opened while sliding away: stay open.
+    clearTimeout(timer);
+    closing.delete(this);
+    this.classList.remove("closing");
+    return;
+  }
+  if (!this.open) realShowModal.call(this);
+};
+
+// ---------- Share ----------
+
+$("#d-share").onclick = async () => {
+  const inst = current();
+  if (!inst) return;
+  try {
+    const r = await bridge.shareInstance(inst.id);
+    if (!r) return;
+    toast(t("share.done", { name: inst.name }));
+    if (r.skippedCurseForge.length) toast(t("share.skipped", { names: r.skippedCurseForge.slice(0, 4).join(", ") + (r.skippedCurseForge.length > 4 ? "…" : "") }), "error");
+  } catch (err) {
+    toast(t("file.failed", { msg: errText(err) }), "error");
+  }
+};
+
+// ---------- Crash helper ----------
+
+const crashDialog = $<HTMLDialogElement>("#crash-dialog");
+bridge.onCrash(({ id, info }) => {
+  const inst = state.instances.find((i) => i.id === id);
+  if (!inst) return;
+  $("#crash-text").textContent = t(`crash.${info.cause}`, { mod: info.mod ?? "" });
+  $("#crash-log").textContent = info.tail;
+  const msg = $("#crash-msg");
+  msg.classList.add("hidden");
+  const play = $<HTMLButtonElement>("#crash-play");
+  play.classList.add("hidden");
+  play.onclick = () => {
+    crashDialog.close();
+    select(id);
+    startGame(id);
+  };
+  const say = (text: string) => {
+    msg.textContent = text;
+    msg.className = "file-msg good";
+  };
+  const gb = (mb: number) => `${+(mb / 1024).toFixed(1)} GB`;
+  $("#crash-fixes").replaceChildren(
+    ...info.fixes.map((fix) => {
+      const label =
+        fix.kind === "memory" ? t("crash.fix.memory", { gb: gb(fix.mb) }) :
+        fix.kind === "lessMemory" ? t("crash.fix.lessMemory", { gb: gb(fix.mb) }) :
+        fix.kind === "disable" ? t("crash.fix.disable", { name: fix.name }) :
+        t(`crash.fix.${fix.kind}`);
+      const b = el("button", "btn", label) as HTMLButtonElement;
+      b.type = "button";
+      b.onclick = async () => {
+        if (fix.kind === "safe") {
+          crashDialog.close();
+          select(id);
+          startGame(id, undefined, true);
+          return;
+        }
+        if (fix.kind === "modcheck") {
+          crashDialog.close();
+          select(id);
+          const issues = await bridge.checkMods(id).catch(() => [] as ModIssue[]);
+          if (!issues.length) toast(t("crash.noModIssues"));
+          else if (await showCheckDialog(inst, issues)) startGame(id);
+          return;
+        }
+        b.disabled = true;
+        try {
+          if (fix.kind === "repair") await bridge.repairInstance(id);
+          else await bridge.crashFix(id, fix);
+          say(t("crash.fixed"));
+          play.classList.remove("hidden");
+          await refresh();
+        } catch (err) {
+          msg.textContent = errText(err);
+          msg.className = "file-msg error";
+          b.disabled = false;
+        }
+      };
+      return b;
+    }),
+  );
+  $("#crash-close").onclick = () => crashDialog.close();
+  applyI18n(crashDialog);
+  crashDialog.showModal();
+});
 
 // ---------- Performance boost ----------
 

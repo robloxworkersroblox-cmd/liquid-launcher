@@ -20,6 +20,8 @@ import { inspectFile } from "./modfiles";
 import { filesFromArgs, registerFileTypes } from "./filetypes";
 import { Booster } from "./boost";
 import { Media } from "./media";
+import { analyzeCrash, CrashFix } from "./crash";
+import { exportInstance } from "./share";
 import { DownloadWatcher } from "./downloads";
 import { PackResult } from "./modpacks";
 
@@ -329,6 +331,55 @@ ipcMain.handle("servers:save", (_e, server: SavedServer) => servers.save(server)
 ipcMain.handle("servers:remove", (_e, id: string) => servers.remove(id));
 ipcMain.handle("servers:ping", (_e, address: string) => pingServer(String(address)));
 
+// Share: save the instance as a .mrpack a friend can open with Liquid Launcher (or any Modrinth launcher).
+ipcMain.handle("instances:share", async (_e, id: string) => {
+  const inst = store.get(id);
+  const safeName = inst.name.replace(/[<>:"/\\|?*]+/g, "").trim() || "instance";
+  const opts: Electron.SaveDialogOptions = {
+    defaultPath: path.join(app.getPath("downloads"), `${safeName}.mrpack`),
+    filters: [{ name: "Modpack", extensions: ["mrpack"] }],
+  };
+  const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+  if (res.canceled || !res.filePath) return null;
+  const r = await exportInstance(paths, content, inst, res.filePath);
+  shell.showItemInFolder(res.filePath);
+  return { path: res.filePath, ...r };
+});
+
+// ---------- Crash helper ----------
+const killed = new Set<string>(); // games the player stopped on purpose
+
+async function explainCrash(id: string, log: string, since: number) {
+  const inst = store.get(id);
+  let text = log;
+  // The newest crash report written during this game, if any.
+  const dir = path.join(paths.instanceGameDir(id), "crash-reports");
+  try {
+    const reports = fs.readdirSync(dir).map((f) => path.join(dir, f)).filter((f) => fs.statSync(f).mtimeMs >= since - 5000);
+    reports.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+    if (reports[0]) text = `${fs.readFileSync(reports[0], "utf8").slice(0, 60000)}\n${log}`;
+  } catch {
+    /* no crash report */
+  }
+  const settings = store.getSettings();
+  return analyzeCrash(text, {
+    memoryMb: inst.memoryMb ?? settings.memoryMb,
+    totalMb: Math.floor(os.totalmem() / 1024 / 1024),
+    modded: inst.loader !== "vanilla",
+    mods: inst.loader === "vanilla" ? [] : await checker.modsInfo(inst),
+  });
+}
+
+ipcMain.handle("crash:fix", (_e, id: string, fix: CrashFix) => {
+  const inst = store.get(id);
+  if (fix.kind === "memory" || fix.kind === "lessMemory") store.update(id, { memoryMb: Math.max(1024, Math.min(Number(fix.mb) || 4096, 32768)) });
+  if (fix.kind === "java") {
+    store.update(id, { javaPath: undefined });
+    if (store.getSettings().javaPath) store.saveSettings({ javaPath: "" });
+  }
+  if (fix.kind === "disable") content.setEnabled(inst, "mod", String(fix.file), false);
+});
+
 // ---------- Safe mode: play once with every mod off ----------
 // Mods are moved into mods/.safe-mode (loaders don't look in sub-folders) and put back when the game closes.
 const SAFE_DIR = ".safe-mode";
@@ -396,9 +447,15 @@ ipcMain.handle("game:launch", async (_e, id: string, serverId?: string, safe?: b
   const settings = store.getSettings();
   const server = serverId ? servers.get(serverId) : undefined;
   const join = server ? await resolveAddress(server.address) : undefined;
+  const tail: string[] = [];
+  killed.delete(id);
   const hooks = {
     progress: (stage: string, done: number, total: number) => send("game:progress", { id, stage, done, total }),
-    log: (line: string) => send("game:log", { id, line }),
+    log: (line: string) => {
+      tail.push(line);
+      if (tail.length > 400) tail.shift();
+      send("game:log", { id, line });
+    },
   };
   try {
     const clientId = msClientId();
@@ -456,6 +513,10 @@ ipcMain.handle("game:launch", async (_e, id: string, serverId?: string, safe?: b
       updateDiscord();
       send("game:log", { id, line: `Game exited with code ${code}` });
       send("game:state", { id, running: false, code });
+      // Crash helper: a game that ends with an error (and wasn't stopped by the player) gets explained.
+      if (code !== 0 && code !== null && !killed.has(id)) {
+        explainCrash(id, tail.join("\n"), started).then((info) => send("game:crash", { id, info })).catch(() => {});
+      }
       if (settings.closeOnLaunch) win?.restore();
     });
   } catch (err) {
@@ -466,6 +527,7 @@ ipcMain.handle("game:launch", async (_e, id: string, serverId?: string, safe?: b
 });
 
 ipcMain.handle("game:kill", (_e, id: string) => {
+  killed.add(id);
   running.get(id)?.kill();
 });
 

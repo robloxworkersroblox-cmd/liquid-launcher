@@ -54,6 +54,10 @@ export interface Settings {
   theme?: string;
   /** Background light: "lively", "calm" or "still". */
   background?: string;
+  /** "dark" (default) or "light". */
+  mode?: string;
+  /** Interface size in percent (80–130). */
+  uiScale?: number;
   /** Arm shape of the player's skin, for the skin preview. */
   skinSlim?: boolean;
 }

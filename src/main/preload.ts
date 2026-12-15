@@ -75,4 +75,7 @@ contextBridge.exposeInMainWorld("api", {
   onProgress: (cb: (p: any) => void) => on("game:progress", cb),
   onLog: (cb: (p: any) => void) => on("game:log", cb),
   onState: (cb: (p: any) => void) => on("game:state", cb),
+  onCrash: (cb: (p: any) => void) => on("game:crash", cb),
+  crashFix: (id: string, fix: unknown) => ipcRenderer.invoke("crash:fix", id, fix),
+  shareInstance: (id: string) => ipcRenderer.invoke("instances:share", id),
 });

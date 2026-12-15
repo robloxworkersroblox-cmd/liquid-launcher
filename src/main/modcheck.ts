@@ -97,6 +97,11 @@ export class ModChecker {
     return out;
   }
 
+  /** Enabled mod jars with their names and ids (for the crash helper). */
+  async modsInfo(instance: Instance): Promise<{ file: string; name: string; ids: string[] }[]> {
+    return (await this.scan(instance)).map((m) => ({ file: m.file, name: (m.meta?.name || m.file).trim(), ids: m.meta?.ids ?? [] }));
+  }
+
   /** Finds the Modrinth project for a missing mod id. Cached; null if there's none. */
   private async project(id: string): Promise<DepProject | null> {
     if (this.projects.has(id)) return this.projects.get(id)!;
