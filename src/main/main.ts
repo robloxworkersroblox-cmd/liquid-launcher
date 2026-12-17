@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, screen, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, screen, shell } from "electron";
 import os from "os";
 import path from "path";
 import fs from "fs";
@@ -6,6 +6,7 @@ import { ChildProcess } from "child_process";
 import { Paths } from "./core/paths";
 import { Instance, InstanceInput, LoaderType, Settings, Store } from "./core/instances";
 import { getManifest } from "./core/versions";
+import { setVerifyCache } from "./core/http";
 import { launchInstance, offlineAccount } from "./core/launch";
 import { listLoaderVersions } from "./loaders";
 import { CONTENT_TYPES, contentDirName, ContentManager, ContentType, projectDetails, SearchParams } from "./modrinth";
@@ -22,11 +23,15 @@ import { Booster } from "./boost";
 import { Media } from "./media";
 import { analyzeCrash, CrashFix } from "./crash";
 import { exportInstance } from "./share";
+import { installPvpPack, pvpPacks } from "./pvp";
+import { Worlds } from "./worlds";
+import { LanWatcher } from "./lan";
 import { DownloadWatcher } from "./downloads";
 import { PackResult } from "./modpacks";
 
 const paths = new Paths(path.join(app.getPath("appData"), ".blocklauncher")); // folder name kept so existing instances and worlds stay
 paths.ensure();
+setVerifyCache(path.join(paths.cache, "verified.json")); // Launch faster: skip re-hashing unchanged game files
 const store = new Store(paths);
 const content = new ContentManager(paths);
 const modpacks = new ModpackInstaller(paths, store, content);
@@ -34,6 +39,8 @@ const servers = new ServerStore(paths);
 const checker = new ModChecker(content);
 const booster = new Booster(store, content);
 const media = new Media(paths, store);
+const worlds = new Worlds(paths);
+const lan = new LanWatcher();
 const watcher = new DownloadWatcher(app.getPath("downloads"), content, (instanceId, name, left) =>
   send("manual:found", { instanceId, name, left }),
 );
@@ -227,6 +234,23 @@ ipcMain.handle("modpacks:import", async () => {
 });
 
 // ---------- Files opened with the launcher ("Open with", double-click) ----------
+
+// ---------- Invite links: liquidlauncher://join/host:port ----------
+// Only the installed/portable app registers itself (a dev run must not take over the link).
+if (app.isPackaged && !process.env.LIQUID_NO_FILETYPES) app.setAsDefaultProtocolClient("liquidlauncher", process.env.PORTABLE_EXECUTABLE_FILE || process.execPath);
+let pendingInvite: string | null = null;
+function queueInvite(argv: string[]) {
+  const link = argv.find((a) => a.toLowerCase().startsWith("liquidlauncher://"));
+  const m = link?.match(/^liquidlauncher:\/\/join\/([A-Za-z0-9.-]{1,253})(?::(\d{1,5}))?\/?$/i);
+  if (!m) return;
+  pendingInvite = m[2] ? `${m[1]}:${m[2]}` : m[1];
+  if (win && !win.webContents.isLoading()) send("invite", null);
+}
+ipcMain.handle("invite:take", () => {
+  const v = pendingInvite;
+  pendingInvite = null;
+  return v;
+});
 
 /** Files waiting for the window to ask "which instance?". */
 const openedFiles: string[] = [];
@@ -500,12 +524,106 @@ ipcMain.handle("instances:copy", (_e, id: string, withWorlds: boolean) => {
   return result;
 });
 
-ipcMain.handle("game:launch", async (_e, id: string, serverId?: string, safe?: boolean) => {
+// ---------- PvP packs, worlds, maps, LAN, mod profiles, profile stats ----------
+ipcMain.handle("pvp:packs", (_e, id: string) => pvpPacks(store.get(id), content));
+ipcMain.handle("pvp:install", (_e, id: string, pack: string) => installPvpPack(store.get(id), content, String(pack), contentLog(id)));
+ipcMain.handle("worlds:list", (_e, id: string) => worlds.list(store.get(id)));
+ipcMain.handle("worlds:backups", (_e, id: string, w: string) => worlds.backups(store.get(id), String(w)));
+ipcMain.handle("worlds:backup", (_e, id: string, w: string) => worlds.backup(store.get(id), String(w)));
+ipcMain.handle("worlds:restore", (_e, id: string, w: string, f: string) => {
+  if (running.has(id)) throw new Error("Close the game first");
+  return worlds.restore(store.get(id), String(w), String(f));
+});
+ipcMain.handle("worlds:deleteBackup", (_e, id: string, w: string, f: string) => worlds.deleteBackup(store.get(id), String(w), String(f)));
+ipcMain.handle("worlds:openBackups", (_e, id: string, w: string) => shell.openPath(worlds.openBackups(store.get(id), String(w))));
+ipcMain.handle("worlds:openSaves", (_e, id: string) => {
+  const dir = path.join(paths.instanceGameDir(store.get(id).id), "saves");
+  fs.mkdirSync(dir, { recursive: true });
+  return shell.openPath(dir);
+});
+ipcMain.handle("maps:search", (_e, q: string) => worlds.searchMaps(String(q ?? "")));
+ipcMain.handle("maps:install", async (_e, id: string, modId: number) => {
+  const r = await worlds.installMap(store.get(id), Number(modId));
+  if (r.manual) shell.openExternal(r.manual);
+  return r;
+});
+ipcMain.handle("lan:list", () => lan.list());
+ipcMain.handle("app:copyText", (_e, text: string) => clipboard.writeText(String(text).slice(0, 2000)));
+
+// Mod profiles: named sets of enabled mods, per instance.
+const profilesFile = (id: string) => path.join(paths.instanceDir(id), "profiles.json");
+function readProfiles(id: string): Record<string, string[]> {
+  try {
+    return JSON.parse(fs.readFileSync(profilesFile(id), "utf8"));
+  } catch {
+    return {};
+  }
+}
+ipcMain.handle("profiles:list", (_e, id: string) => readProfiles(store.get(id).id));
+ipcMain.handle("profiles:save", (_e, id: string, name: string) => {
+  const inst = store.get(id);
+  const n = String(name).trim().slice(0, 40);
+  if (!n) throw new Error("Give the profile a name");
+  const all = readProfiles(inst.id);
+  all[n] = content.list(inst, "mod").filter((m) => m.enabled).map((m) => m.filename);
+  fs.writeFileSync(profilesFile(inst.id), JSON.stringify(all, null, 2));
+  return all;
+});
+ipcMain.handle("profiles:apply", (_e, id: string, name: string) => {
+  if (running.has(id)) throw new Error("Close the game first");
+  const inst = store.get(id);
+  const on = new Set(readProfiles(inst.id)[String(name)] ?? []);
+  for (const m of content.list(inst, "mod")) if (m.enabled !== on.has(m.filename)) content.setEnabled(inst, "mod", m.filename, on.has(m.filename));
+});
+ipcMain.handle("profiles:delete", (_e, id: string, name: string) => {
+  const inst = store.get(id);
+  const all = readProfiles(inst.id);
+  delete all[String(name)];
+  fs.writeFileSync(profilesFile(inst.id), JSON.stringify(all, null, 2));
+  return all;
+});
+
+// Profile page numbers.
+ipcMain.handle("profile:stats", () => {
+  const list = store.list();
+  const count = (dir: string, re: RegExp) => {
+    try {
+      return fs.readdirSync(dir).filter((f) => re.test(f)).length;
+    } catch {
+      return 0;
+    }
+  };
+  let mods = 0;
+  let shots = 0;
+  let worldsN = 0;
+  for (const i of list) {
+    const g = paths.instanceGameDir(i.id);
+    mods += count(path.join(g, "mods"), /\.jar$/i);
+    shots += count(path.join(g, "screenshots"), /\.(png|jpe?g)$/i);
+    worldsN += count(path.join(g, "saves"), /^[^.]/);
+  }
+  const byVersion = new Map<string, number>();
+  for (const i of list) byVersion.set(i.mcVersion, (byVersion.get(i.mcVersion) ?? 0) + (i.playTimeMs ?? 0) + 1);
+  const top = [...list].sort((a, b) => (b.playTimeMs ?? 0) - (a.playTimeMs ?? 0))[0];
+  return {
+    playTimeMs: list.reduce((n, i) => n + (i.playTimeMs ?? 0), 0),
+    instances: list.length,
+    mods,
+    screenshots: shots,
+    worlds: worldsN,
+    topInstance: top && top.playTimeMs ? { name: top.name, playTimeMs: top.playTimeMs } : null,
+    topVersion: [...byVersion.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+    since: list.map((i) => i.created).sort()[0] ?? null,
+  };
+});
+
+ipcMain.handle("game:launch", async (_e, id: string, serverId?: string, safe?: boolean, address?: string) => {
+  if (running.has(id)) throw new Error("This instance is already running");
   if (running.has(id)) throw new Error("This instance is already running");
   const instance = store.get(id);
   const settings = store.getSettings();
   const server = serverId ? servers.get(serverId) : undefined;
-  const join = server ? await resolveAddress(server.address) : undefined;
+  const join = server ? await resolveAddress(server.address) : address ? await resolveAddress(String(address)) : undefined;
   const tail: string[] = [];
   killed.delete(id);
   const hooks = {
@@ -523,6 +641,10 @@ ipcMain.handle("game:launch", async (_e, id: string, serverId?: string, safe?: b
         ? { ...(await accounts.launchAccount(settings.activeAccount, clientId)), clientId }
         : offlineAccount(settings.username);
     // Auto-update mods (per instance): newest working versions before the game starts.
+    if (instance.autoBackup) {
+      hooks.progress("Backing up worlds", 0, 1);
+      await worlds.autoBackupAll(instance).catch((e) => hooks.log(`Backup failed: ${(e as Error).message}`));
+    }
     if (instance.autoUpdate && instance.loader !== "vanilla") {
       hooks.progress("Updating mods", 0, 1);
       for (const type of CONTENT_TYPES) {
@@ -649,6 +771,7 @@ if (!app.requestSingleInstanceLock()) {
     if (argv.includes(ALREADY_INSTALLED)) showAlreadyInstalled();
     else {
       queueFiles(argv);
+      queueInvite(argv);
       showMain();
     }
   });
@@ -656,6 +779,8 @@ if (!app.requestSingleInstanceLock()) {
     if (process.argv.includes(ALREADY_INSTALLED)) showAlreadyInstalled();
     else {
       queueFiles(process.argv);
+      queueInvite(process.argv);
+      lan.start();
       createWindow();
     }
     // "Open with → Liquid Launcher" for mods and packs. The portable build registers the .exe the user ran.
@@ -664,4 +789,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 }
 app.on("window-all-closed", () => app.quit());
-app.on("before-quit", () => discord.dispose());
+app.on("before-quit", () => {
+  discord.dispose();
+  lan.stop();
+});

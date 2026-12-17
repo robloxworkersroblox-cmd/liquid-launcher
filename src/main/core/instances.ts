@@ -24,6 +24,8 @@ export interface Instance {
   icon?: string;
   /** Update mods to their newest working version before each launch. */
   autoUpdate?: boolean;
+  /** Zip every world before each launch (newest 5 kept). */
+  autoBackup?: boolean;
   /** Total time played, in milliseconds. */
   playTimeMs?: number;
   /** Set when the instance was created from a modpack. */
@@ -54,6 +56,10 @@ export interface Settings {
   theme?: string;
   /** Background light: "lively", "calm" or "still". */
   background?: string;
+  /** Starred catalog projects (ids and names only). */
+  favourites?: { projectId: string; title: string; iconUrl?: string | null; type: string }[];
+  /** Saved offline nicknames to switch between. */
+  nicknames?: string[];
   /** "dark" (default) or "light". */
   mode?: string;
   /** Interface size in percent (80–130). */

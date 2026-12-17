@@ -17,13 +17,16 @@
     <div class="sidebar-label" data-i18n="side.instances">Instances</div>
     <ul id="instance-list" class="instance-list"></ul>
     <div class="profile">
-      <div id="avatar" class="avatar" aria-hidden="true">P</div>
+      <button id="avatar" class="avatar" type="button" data-i18n-title="pp.open">P</button>
       <div class="profile-body">
         <div class="profile-top">
           <label for="nickname" id="profile-label">Nickname</label>
           <button id="account-switch" class="acct-pill" data-i18n-title="profile.switch">Offline ▾</button>
         </div>
-        <input id="nickname" maxlength="16" spellcheck="false" autocomplete="off" data-i18n-placeholder="profile.placeholder" />
+        <div class="nick-row">
+          <input id="nickname" maxlength="16" spellcheck="false" autocomplete="off" data-i18n-placeholder="profile.placeholder" />
+          <button id="nick-saved" class="nick-saved" type="button" data-i18n-title="nick.list">▾</button>
+        </div>
         <div id="ms-name" class="ms-name hidden"></div>
         <div id="nickname-hint" class="profile-hint"></div>
       </div>
@@ -50,6 +53,10 @@
       <div id="recent-wrap">
         <h2 class="home-h" data-i18n="home.recent">Jump back in</h2>
         <div id="recent" class="recent-row"></div>
+      </div>
+      <div id="lan-wrap" class="hidden">
+        <h2 class="home-h" data-i18n="lan.title">Games on your network</h2>
+        <div id="lan" class="recent-row"></div>
       </div>
       <h2 class="home-h" data-i18n="home.news">Minecraft news</h2>
       <p id="news-note" class="note"></p>
@@ -86,6 +93,8 @@
         <button class="tab" data-tab="mod" role="tab"><span data-i18n="tabs.mods">Mods</span> <span id="count-mod" class="count"></span></button>
         <button class="tab" data-tab="resourcepack" role="tab"><span data-i18n="tabs.resourcepacks">Resource packs</span> <span id="count-resourcepack" class="count"></span></button>
         <button class="tab" data-tab="shader" role="tab"><span data-i18n="tabs.shaders">Shaders</span> <span id="count-shader" class="count"></span></button>
+        <button class="tab" data-tab="worlds" role="tab"><span data-i18n="tabs.worlds">Worlds</span></button>
+        <button class="tab" data-tab="pvp" role="tab">⚔️ <span data-i18n="tabs.pvp">PvP</span></button>
       </nav>
 
       <div id="tab-log" class="tab-panel">
@@ -96,11 +105,34 @@
         <pre id="d-log" class="log"></pre>
       </div>
 
+      <div id="tab-worlds" class="tab-panel hidden">
+        <div class="mods-toolbar">
+          <h3 class="panel-h" data-i18n="worlds.yours">Your worlds</h3>
+          <span class="grow"></span>
+          <label class="inline-switch"><span data-i18n="worlds.auto">Back up before playing</span> <span class="switch"><input type="checkbox" id="worlds-auto" /><span></span></span></label>
+          <button id="worlds-folder" class="btn btn-ghost" data-i18n="content.folder">Open folder</button>
+        </div>
+        <p id="worlds-note" class="note"></p>
+        <ul id="worlds-list" class="mod-list"></ul>
+        <div class="mods-toolbar maps-head">
+          <h3 class="panel-h" data-i18n="maps.title">Download maps</h3>
+          <input id="maps-search" type="search" class="grow" data-i18n-placeholder="maps.search" />
+        </div>
+        <p id="maps-note" class="note"></p>
+        <ul id="maps-list" class="mod-list"></ul>
+      </div>
+
+      <div id="tab-pvp" class="tab-panel hidden">
+        <p id="pvp-note" class="note"></p>
+        <div id="pvp-packs" class="pvp-packs"></div>
+      </div>
+
       <div id="tab-mods" class="tab-panel hidden">
         <div class="mods-toolbar">
           <div class="pill-group">
             <button class="pill active" data-modview="installed" data-i18n="mods.installed">Installed</button>
             <button class="pill" data-modview="browse" data-i18n="mods.browse">Browse Modrinth</button>
+            <button class="pill" data-modview="favs">★ <span data-i18n="fav.tab">Favourites</span></button>
           </div>
           <input id="mod-search" type="search" class="grow" />
           <select id="mod-sort" data-i18n-title="mods.sort">
@@ -125,6 +157,7 @@
             <option value="utility" data-i18n="cat.utility">Utility</option>
             <option value="library" data-i18n="cat.library">Libraries</option>
           </select>
+          <button id="mod-profiles" class="btn btn-ghost">🗂 <span data-i18n="prof.button">Profiles</span></button>
           <button id="mod-select" class="btn btn-ghost" data-i18n="bulk.select">Select</button>
           <button id="mod-updates" class="btn btn-ghost" data-i18n="mods.checkUpdates">Check for updates</button>
           <button id="mod-folder" class="btn btn-ghost" data-i18n="content.folder">Open folder</button>
@@ -565,6 +598,36 @@
     </div>
   </dialog>
 
+  <!-- Invite link: liquidlauncher://join/host:port -->
+  <dialog id="invite-dialog" aria-labelledby="invite-title">
+    <div class="file-body">
+      <div class="file-head">
+        <div class="file-icon">🎮</div>
+        <div class="file-head-text">
+          <h2 id="invite-title" data-i18n="inv.title">Join a server</h2>
+          <p id="invite-sub"></p>
+        </div>
+      </div>
+      <p class="file-ask" data-i18n="inv.ask">Play it with which instance?</p>
+      <div id="invite-list" class="file-list" role="radiogroup"></div>
+      <div class="confirm-actions">
+        <button type="button" id="invite-cancel" class="btn btn-ghost" data-i18n="common.cancel">Cancel</button>
+        <button type="button" id="invite-ok" class="btn btn-primary" data-i18n="inv.join">Join</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Profile page -->
+  <dialog id="profile-dialog" aria-labelledby="pp-name">
+    <div class="dlg-head dlg-head-bare"><span></span><button type="button" id="pp-x" class="dialog-x" aria-label="Close">✕</button></div>
+    <div class="pp-body">
+      <canvas id="pp-face" class="pp-face" width="8" height="8"></canvas>
+      <h2 id="pp-name"></h2>
+      <p id="pp-since" class="pp-since"></p>
+      <div id="pp-stats" class="pp-stats"></div>
+    </div>
+  </dialog>
+
   <div id="toasts" class="toasts" aria-live="polite"></div>
   <div id="ctx-menu" class="ctx-menu hidden" role="menu"></div>
 
@@ -572,6 +635,7 @@
     <div class="confirm-body">
       <h2 id="confirm-title"></h2>
       <p id="confirm-text"></p>
+      <input id="confirm-input" class="confirm-input hidden" maxlength="40" />
       <label id="confirm-check-row" class="check confirm-check hidden"><input type="checkbox" id="confirm-check" /> <span id="confirm-check-text"></span></label>
       <div class="confirm-actions">
         <button type="button" id="confirm-cancel" class="btn btn-ghost" data-i18n="common.cancel">Cancel</button>

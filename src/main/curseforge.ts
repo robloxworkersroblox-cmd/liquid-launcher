@@ -187,3 +187,37 @@ export function cfPageUrl(type: CfContentType, mod: CfMod, fileId?: number): str
   const base = mod.links?.websiteUrl || `https://www.curseforge.com/minecraft/${CLASS_SLUG[type]}/${mod.slug}`;
   return fileId ? `${base}/download/${fileId}` : base;
 }
+
+// ---------- Maps (CurseForge class "Worlds") ----------
+const MAPS_CLASS = 17;
+export interface CfMapHit { id: number; name: string; summary: string; author: string; icon: string | null; downloads: number; pageUrl: string }
+
+function mapHit(m: CfMod): CfMapHit {
+  const url = m.links?.websiteUrl || `https://www.curseforge.com/minecraft/worlds/${m.slug}`;
+  return { id: m.id, name: m.name, summary: m.summary, author: m.authors?.[0]?.name ?? "", icon: m.logo?.thumbnailUrl ?? null, downloads: m.downloadCount, pageUrl: url };
+}
+
+/** Map search. While CurseForge refuses search for this key, falls back to its featured maps. */
+export async function searchCfMaps(query: string): Promise<{ hits: CfMapHit[]; limited: boolean }> {
+  if (!curseforgeAvailable()) return { hits: [], limited: true };
+  if (Date.now() >= searchBlockedUntil) {
+    try {
+      const qs = new URLSearchParams({ gameId: String(MINECRAFT), classId: String(MAPS_CLASS), searchFilter: query, sortField: "2", sortOrder: "desc", pageSize: "30" });
+      const list = await cf<CfMod[]>(`/mods/search?${qs}`);
+      return { hits: list.map(mapHit), limited: false };
+    } catch (err) {
+      if ((err as { status?: number }).status === 403) searchBlockedUntil = Date.now() + 10 * 60 * 1000;
+      else throw err;
+    }
+  }
+  const f = await cf<{ featured: CfMod[]; popular: CfMod[]; recentlyUpdated: CfMod[] }>("/mods/featured", { gameId: MINECRAFT, excludedModIds: [], gameVersionTypeId: null });
+  const seen = new Set<number>();
+  const maps = [...f.featured, ...f.popular, ...f.recentlyUpdated].filter((m) => m.classId === MAPS_CLASS && !seen.has(m.id) && seen.add(m.id));
+  const q = query.trim().toLowerCase();
+  return { hits: maps.filter((m) => !q || m.name.toLowerCase().includes(q)).map(mapHit), limited: true };
+}
+
+export async function cfMapFiles(modId: number): Promise<CfFile[]> {
+  const files = await cf<CfFile[]>(`/mods/${modId}/files?pageSize=20`);
+  return files.sort((a, b) => b.fileDate.localeCompare(a.fileDate));
+}

@@ -17,6 +17,7 @@ interface UiInstance {
   running?: boolean;
   icon?: string;
   autoUpdate?: boolean;
+  autoBackup?: boolean;
   playTimeMs?: number;
   modpack?: { projectId?: string; versionId?: string; name: string; iconUrl?: string | null };
 }
@@ -27,6 +28,8 @@ interface UiSettings {
   background?: string;
   mode?: string;
   uiScale?: number;
+  favourites?: { projectId: string; title: string; iconUrl?: string | null; type: string }[];
+  nicknames?: string[];
   username: string;
   memoryMb: number;
   javaPath: string;
@@ -196,7 +199,27 @@ interface Api {
   onUpdate(cb: (e: UpdateEvent) => void): void;
   getSettings(): Promise<UiSettings>;
   saveSettings(patch: Partial<UiSettings>): Promise<UiSettings>;
-  launch(id: string, serverId?: string, safe?: boolean): Promise<void>;
+  launch(id: string, serverId?: string, safe?: boolean, address?: string): Promise<void>;
+  pvpPacks(id: string): Promise<{ id: string; icon: string; mods: { slug: string; title: string; icon: string | null; fits: boolean; installed: boolean }[] }[]>;
+  pvpInstall(id: string, pack: string): Promise<{ added: string[]; failed: string[] }>;
+  listWorlds(id: string): Promise<{ name: string; lastPlayed: number; size: number; icon: string | null; backups: number }[]>;
+  listBackups(id: string, w: string): Promise<{ file: string; time: number; size: number }[]>;
+  backupWorld(id: string, w: string): Promise<string>;
+  restoreWorld(id: string, w: string, f: string): Promise<void>;
+  deleteBackup(id: string, w: string, f: string): Promise<void>;
+  openBackups(id: string, w: string): Promise<void>;
+  openSaves(id: string): Promise<void>;
+  searchMaps(q: string): Promise<{ hits: { id: number; name: string; summary: string; author: string; icon: string | null; downloads: number; pageUrl: string }[]; limited: boolean }>;
+  installMap(id: string, modId: number): Promise<{ installed?: string; manual?: string }>;
+  listLan(): Promise<{ motd: string; host: string; port: number }[]>;
+  listProfiles(id: string): Promise<Record<string, string[]>>;
+  saveProfile(id: string, name: string): Promise<Record<string, string[]>>;
+  applyProfile(id: string, name: string): Promise<void>;
+  deleteProfile(id: string, name: string): Promise<Record<string, string[]>>;
+  profileStats(): Promise<{ playTimeMs: number; instances: number; mods: number; screenshots: number; worlds: number; topInstance: { name: string; playTimeMs: number } | null; topVersion: string | null; since: string | null }>;
+  takeInvite(): Promise<string | null>;
+  onInvite(cb: () => void): void;
+  copyText(text: string): Promise<void>;
   copyInstance(id: string, withWorlds: boolean): Promise<UiInstance>;
   listServers(): Promise<SavedServer[]>;
   saveServer(server: Partial<SavedServer> & { name: string; address: string }): Promise<SavedServer>;
@@ -306,7 +329,15 @@ const state = {
 
 /** Whether the optional checkbox of the last askConfirm was ticked. */
 let confirmChecked = false;
-function askConfirm(opts: { title: string; text: string; ok: string; danger?: boolean; check?: string }): Promise<boolean> {
+/** Text typed into askConfirm's optional input. */
+let confirmValue = "";
+function askConfirm(opts: { title: string; text: string; ok: string; danger?: boolean; check?: string; input?: string; value?: string }): Promise<boolean> {
+  const input = $<HTMLInputElement>("#confirm-input");
+  input.classList.toggle("hidden", opts.input === undefined);
+  input.placeholder = opts.input ?? "";
+  input.value = opts.value ?? "";
+  input.onkeydown = (e) => e.key === "Enter" && (document.getElementById("confirm-ok") as HTMLButtonElement).click();
+  if (opts.input !== undefined) setTimeout(() => input.focus(), 60);
   $("#confirm-check-row").classList.toggle("hidden", !opts.check);
   $("#confirm-check-text").textContent = opts.check ?? "";
   $<HTMLInputElement>("#confirm-check").checked = false;
@@ -321,6 +352,7 @@ function askConfirm(opts: { title: string; text: string; ok: string; danger?: bo
   return new Promise((resolve) => {
     const finish = (v: boolean) => {
       confirmChecked = $<HTMLInputElement>("#confirm-check").checked;
+      confirmValue = input.value.trim();
       ok.onclick = cancel.onclick = null;
       dlg.oncancel = null;
       dlg.close();
@@ -443,7 +475,7 @@ function select(id: string) {
   state.selected = id;
   render();
   refreshCounts();
-  if (activeTab !== "log") loadMods();
+  refreshActiveTab();
 }
 
 function appendLog(id: string, line: string) {
@@ -597,7 +629,7 @@ instForm.addEventListener("submit", async (e) => {
     state.selected = saved.id;
     await refresh();
     refreshCounts();
-    if (activeTab !== "log") loadMods();
+    refreshActiveTab();
   } catch (err) {
     $("#instance-error").textContent = String((err as Error).message ?? err);
   }
@@ -613,7 +645,11 @@ function fmtGb(mb: number): string {
   return t("unit.gb", { n });
 }
 
-const THEMES: Record<string, string> = { green: "#5be37a", blue: "#5aa8ff", purple: "#b48cff", pink: "#ff7ac0", orange: "#ffad4a" };
+const THEMES: Record<string, string> = {
+  green: "#5be37a", blue: "#5aa8ff", purple: "#b48cff", pink: "#ff7ac0", orange: "#ffad4a",
+  red: "#ff6b6b", yellow: "#ffd84a", teal: "#3fd8c5", white: "#e9ecf3",
+  sunset: "linear-gradient(135deg, #ff9f43, #ff5f9e)", ocean: "linear-gradient(135deg, #3aa0ff, #2fe0c8)", aurora: "linear-gradient(135deg, #4cd97b, #a67cff)",
+};
 /** Accent colour and background light, applied to the whole window. */
 function applyLook(s: UiSettings | null) {
   const theme = s?.theme && s.theme !== "green" ? s.theme : "";
@@ -822,7 +858,7 @@ $("#d-delete").onclick = async () => {
   await refresh();
 };
 /** Starts an instance, optionally joining a saved server. Progress and errors show on its page. */
-async function startGame(id: string, serverId?: string, safe = false) {
+async function startGame(id: string, serverId?: string, safe = false, address?: string) {
   const inst = state.instances.find((i) => i.id === id);
   if (!inst || inst.running || state.busy.has(id)) return;
   state.busy.add(id);
@@ -830,7 +866,7 @@ async function startGame(id: string, serverId?: string, safe = false) {
   renderDetail();
   try {
     if (!safe && !(await preLaunchCheck(inst))) return;
-    await bridge.launch(id, serverId, safe);
+    await bridge.launch(id, serverId, safe, address);
   } catch (err) {
     const msg = String((err as Error).message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
     appendLog(id, t("launch.failed", { msg }));
@@ -856,15 +892,27 @@ $("#d-play").onclick = async () => {
 type ContentType = "mod" | "resourcepack" | "shader";
 const CONTENT_TYPES: ContentType[] = ["mod", "resourcepack", "shader"];
 const CONTENT_DIRS: Record<ContentType, string> = { mod: "mods", resourcepack: "resourcepacks", shader: "shaderpacks" };
-let activeTab: "log" | ContentType = "log";
+type TabName = "log" | ContentType | "worlds" | "pvp";
+let activeTab: TabName = "log";
+const isContentTab = (t: TabName): t is ContentType => t === "mod" || t === "resourcepack" || t === "shader";
+/** Reloads whatever the current tab shows (after switching instance or changing things). */
+function refreshActiveTab() {
+  if (isContentTab(activeTab)) loadMods();
+  else if (activeTab === "worlds") loadWorlds();
+  else if (activeTab === "pvp") loadPvp();
+}
 
-function showTab(tab: "log" | ContentType) {
+function showTab(tab: TabName) {
   const switching = tab !== activeTab;
   activeTab = tab;
   document.querySelectorAll<HTMLElement>(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tab));
   $("#tab-log").classList.toggle("hidden", tab !== "log");
-  $("#tab-mods").classList.toggle("hidden", tab === "log");
-  if (tab !== "log") {
+  $("#tab-mods").classList.toggle("hidden", !isContentTab(tab));
+  $("#tab-worlds").classList.toggle("hidden", tab !== "worlds");
+  $("#tab-pvp").classList.toggle("hidden", tab !== "pvp");
+  if (tab === "worlds") loadWorlds();
+  if (tab === "pvp") loadPvp();
+  if (isContentTab(tab)) {
     if (switching || mods.type !== tab) {
       mods.type = tab;
       resetMods(false);
@@ -873,14 +921,14 @@ function showTab(tab: "log" | ContentType) {
   }
 }
 document.querySelectorAll<HTMLButtonElement>(".tab").forEach((tab) => {
-  tab.onclick = () => showTab(tab.dataset.tab as "log" | ContentType);
+  tab.onclick = () => showTab(tab.dataset.tab as TabName);
 });
 
 // ---------- Content: mods, resource packs, shaders ----------
 
 const mods = {
   type: "mod" as ContentType,
-  view: "installed" as "installed" | "browse",
+  view: "installed" as "installed" | "browse" | "favs",
   loaded: false,
   installed: [] as InstalledMod[],
   installedProjects: new Set<string>(),
@@ -914,6 +962,7 @@ function errText(err: unknown): string {
   return String((err as Error).message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 }
 
+const compactNum = (n: number) => compact(n);
 function compact(n: number): string {
   return Intl.NumberFormat(tLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
 }
@@ -1084,11 +1133,13 @@ function renderMods() {
   $("#mod-search").classList.toggle("hidden", !browse || blocked);
   $("#mod-sort").classList.toggle("hidden", !browse || blocked);
   $("#mod-cat").classList.toggle("hidden", !browse || blocked || type !== "mod");
-  $("#mod-select").classList.toggle("hidden", browse || !mods.installed.length);
+  const favs = mods.view === "favs";
+  $("#mod-select").classList.toggle("hidden", browse || favs || !mods.installed.length);
+  $("#mod-profiles").classList.toggle("hidden", browse || favs || type !== "mod" || blocked);
   $("#mod-select").textContent = mods.selecting ? t("bulk.done") : t("bulk.select");
   renderBulkBar();
-  $("#mod-updates").classList.toggle("hidden", browse || !mods.installed.some((m) => m.meta));
-  $("#mod-folder").classList.toggle("hidden", browse);
+  $("#mod-updates").classList.toggle("hidden", browse || favs || !mods.installed.some((m) => m.meta));
+  $("#mod-folder").classList.toggle("hidden", browse || favs);
 
   const note = $("#mods-note");
   const list = $("#mod-list");
@@ -1107,7 +1158,25 @@ function renderMods() {
     note.textContent = type === "mod" ? "" : t(`hint.${type}`); // where to turn packs/shaders on in-game
   }
 
-  if (browse && !blocked) {
+  if (favs) {
+    const mine = favList().filter((f) => f.type === type);
+    note.textContent = blocked ? note.textContent : mine.length ? t("fav.note", { n: mine.length }) : t("fav.empty");
+    if (!blocked) {
+      for (const f of mine) {
+        const hit: ModHit = { project_id: f.projectId, slug: "", title: f.title, description: "", author: "", downloads: 0, icon_url: f.iconUrl, date_modified: "", source: f.projectId.startsWith("cf:") ? "curseforge" : "modrinth" };
+        list.append(renderHit(inst, hit, true));
+      }
+      const missing = mine.filter((f) => !mods.installedProjects.has(f.projectId));
+      if (missing.length > 1) {
+        const all = el("button", "btn btn-primary btn-small fav-all", t("fav.installAll", { n: missing.length })) as HTMLButtonElement;
+        all.onclick = async () => {
+          all.disabled = true;
+          for (const f of missing) await installHit(inst, { project_id: f.projectId, slug: "", title: f.title, description: "", author: "", downloads: 0, icon_url: f.iconUrl, date_modified: "" });
+        };
+        note.append(" ", all);
+      }
+    }
+  } else if (browse && !blocked) {
     for (const hit of mods.hits) list.append(renderHit(inst, hit));
     const more = $<HTMLButtonElement>("#mod-more");
     more.classList.toggle("hidden", !mods.hasMore || mods.hits.length === 0);
@@ -1118,17 +1187,19 @@ function renderMods() {
   }
 }
 
-function renderHit(inst: UiInstance, hit: ModHit): HTMLElement {
+function renderHit(inst: UiInstance, hit: ModHit, compact = false): HTMLElement {
   const type = mods.type;
   const li = el("li", "mod");
   const body = el("div", "mod-body");
   const title = el("div", "mod-title", hit.title);
   title.append(authorLine(hit.author, hit.source === "curseforge" ? hit.page_url : undefined), sourceBadge(hit.source, hit.page_url));
-  body.append(
-    title,
-    el("div", "mod-desc", hit.description),
-    el("div", "mod-sub", t("mods.stats", { n: compact(hit.downloads), date: new Date(hit.date_modified).toLocaleDateString(tLocale()) })),
-  );
+  if (compact) body.append(title);
+  else
+    body.append(
+      title,
+      el("div", "mod-desc", hit.description),
+      el("div", "mod-sub", t("mods.stats", { n: compactNum(hit.downloads), date: new Date(hit.date_modified).toLocaleDateString(tLocale()) })),
+    );
   const btn = el("button", "btn btn-primary btn-small") as HTMLButtonElement;
   const installed = mods.installedProjects.has(hit.project_id);
   const busy = mods.busy.has(hit.project_id);
@@ -1142,7 +1213,7 @@ function renderHit(inst: UiInstance, hit: ModHit): HTMLElement {
     if (!(e.target as HTMLElement).closest("button, a")) openDetails(inst, hit);
   };
   const actions = el("div", "mod-actions");
-  actions.append(btn);
+  actions.append(starButton(hit), btn);
   li.append(modIcon(hit.icon_url, hit.title), body, actions);
   return li;
 }
@@ -1252,11 +1323,11 @@ async function modOp(key: string, fn: () => Promise<unknown>) {
 
 document.querySelectorAll<HTMLButtonElement>("[data-modview]").forEach((b) => {
   b.onclick = async () => {
-    mods.view = b.dataset.modview as "installed" | "browse";
+    mods.view = b.dataset.modview as "installed" | "browse" | "favs";
     mods.error = "";
     renderMods();
     if (mods.view === "browse" && mods.hits.length === 0) await runSearch(true);
-    if (mods.view === "installed") {
+    if (mods.view === "installed" || mods.view === "favs") {
       await refreshInstalled();
       renderMods();
     }
@@ -1480,8 +1551,14 @@ function renderServers() {
         serverList = serverList.filter((x) => x.id !== srv.id);
         renderServers();
       };
+      const invite = el("button", "btn btn-small btn-ghost", "🔗") as HTMLButtonElement;
+      invite.title = t("inv.copy");
+      invite.onclick = async () => {
+        await bridge.copyText(inviteLink(srv.address));
+        toast(t("inv.copied"));
+      };
       const actions = el("div", "mod-actions");
-      actions.append(pick, play, rm);
+      actions.append(pick, play, invite, rm);
       li.append(icon, body, actions);
       return li;
     }),
@@ -2487,23 +2564,33 @@ function openInstanceMenu(inst: UiInstance, x: number, y: number) {
     [`📁  ${t("detail.folder")}`, () => bridge.openFolder(inst.id)],
     [`🗑  ${t("detail.delete")}`, () => (select(inst.id), $("#d-delete").click()), "danger"],
   ];
+  openMenu(items.map(([label, fn, cls]) => ({ label, fn, cls, disabled: !!inst.running && !label.includes("📁") })), x, y);
+}
+
+/** A glass pop-up menu at (x, y). Also used for profiles, backups, nicknames and LAN joins. */
+function openMenu(items: { label: string; fn: () => void; cls?: string; disabled?: boolean; note?: boolean }[], x: number, y: number) {
   ctx.replaceChildren(
-    ...items.map(([label, fn, cls]) => {
-      const b = el("button", `ctx-item${cls ? " " + cls : ""}`, label) as HTMLButtonElement;
+    ...items.map((it) => {
+      if (it.note) return el("div", "ctx-note", it.label);
+      const b = el("button", `ctx-item${it.cls ? " " + it.cls : ""}`, it.label) as HTMLButtonElement;
       b.type = "button";
-      b.disabled = !!inst.running && !label.includes("📁");
+      b.disabled = !!it.disabled;
       b.onclick = () => {
         closeMenu();
-        fn();
+        it.fn();
       };
       return b;
     }),
   );
   ctx.classList.remove("hidden");
   const r = ctx.getBoundingClientRect();
-  ctx.style.left = `${Math.min(x, innerWidth - r.width - 8)}px`;
-  ctx.style.top = `${Math.min(y, innerHeight - r.height - 8)}px`;
+  ctx.style.left = `${Math.max(8, Math.min(x, innerWidth - r.width - 8))}px`;
+  ctx.style.top = `${Math.max(8, Math.min(y, innerHeight - r.height - 8))}px`;
 }
+const menuAt = (btn: HTMLElement) => {
+  const r = btn.getBoundingClientRect();
+  return [r.left, r.bottom + 6] as const;
+};
 function closeMenu() {
   ctx.classList.add("hidden");
 }
@@ -2621,6 +2708,415 @@ bridge.onCrash(({ id, info }) => {
   crashDialog.showModal();
 });
 
+// ---------- Favourite mods ----------
+
+const favList = () => state.settings?.favourites ?? [];
+function starButton(hit: ModHit): HTMLElement {
+  const on = favList().some((f) => f.projectId === hit.project_id);
+  const b = el("button", `btn btn-small btn-ghost star${on ? " on" : ""}`, on ? "★" : "☆") as HTMLButtonElement;
+  b.type = "button";
+  b.title = on ? t("fav.remove") : t("fav.add");
+  b.onclick = async (e) => {
+    e.stopPropagation();
+    const list = favList().filter((f) => f.projectId !== hit.project_id);
+    if (!on) list.push({ projectId: hit.project_id, title: hit.title, iconUrl: hit.icon_url ?? null, type: mods.type });
+    state.settings = await bridge.saveSettings({ favourites: list });
+    if (!on) toast(t("fav.added", { name: hit.title }));
+    renderMods();
+  };
+  return b;
+}
+
+// ---------- Mod profiles ----------
+
+$("#mod-profiles").onclick = async (e) => {
+  const inst = current();
+  if (!inst) return;
+  const profiles = await bridge.listProfiles(inst.id).catch(() => ({} as Record<string, string[]>));
+  const names = Object.keys(profiles);
+  const [x, y] = menuAt(e.currentTarget as HTMLElement);
+  openMenu(
+    [
+      ...(names.length ? [] : [{ label: t("prof.none"), fn: () => {}, note: true }]),
+      ...names.map((n) => ({
+        label: `▶  ${n}  ·  ${t("prof.mods", { n: profiles[n].length })}`,
+        disabled: !!inst.running,
+        fn: async () => {
+          await bridge.applyProfile(inst.id, n);
+          toast(t("prof.applied", { name: n }));
+          await refreshInstalled();
+          renderMods();
+        },
+      })),
+      {
+        label: `＋  ${t("prof.save")}`,
+        fn: async () => {
+          if (!(await askConfirm({ title: t("prof.saveTitle"), text: t("prof.saveText"), ok: t("common.save"), input: t("prof.namePh") })) || !confirmValue) return;
+          await bridge.saveProfile(inst.id, confirmValue);
+          toast(t("prof.saved", { name: confirmValue }));
+        },
+      },
+      ...names.map((n) => ({
+        label: `🗑  ${t("prof.delete", { name: n })}`,
+        cls: "danger",
+        fn: async () => {
+          await bridge.deleteProfile(inst.id, n);
+          toast(t("prof.deleted", { name: n }));
+        },
+      })),
+    ],
+    x,
+    y,
+  );
+};
+
+// ---------- PvP tab ----------
+
+let pvpSeq = 0;
+async function loadPvp() {
+  const inst = current();
+  if (!inst) return;
+  const seq = ++pvpSeq;
+  const box = $("#pvp-packs");
+  if (inst.loader === "vanilla") {
+    $("#pvp-note").textContent = t("pvp.vanilla");
+    box.replaceChildren();
+    return;
+  }
+  $("#pvp-note").textContent = t("pvp.loading");
+  try {
+    const packs = await bridge.pvpPacks(inst.id);
+    if (seq !== pvpSeq || current()?.id !== inst.id) return;
+    $("#pvp-note").textContent = t("pvp.note");
+    box.replaceChildren(
+      ...packs.map((p) => {
+        const card = el("div", "pvp-card");
+        const head = el("div", "pvp-head");
+        const text = el("div", "grow");
+        text.append(el("div", "pvp-title", `${p.icon} ${t(`pvp.${p.id}`)}`), el("div", "pvp-desc", t(`pvp.${p.id}Desc`)));
+        const fit = p.mods.filter((m) => m.fits);
+        const missing = fit.filter((m) => !m.installed);
+        const btn = el("button", `btn btn-small ${missing.length ? "btn-primary" : "btn-installed"}`, missing.length ? t("pvp.install", { n: missing.length }) : t("pvp.allIn")) as HTMLButtonElement;
+        btn.disabled = !missing.length || !!inst.running;
+        btn.onclick = async () => {
+          btn.disabled = true;
+          btn.textContent = t("mods.installing");
+          try {
+            const r = await bridge.pvpInstall(inst.id, p.id);
+            toast(t("pvp.done", { n: r.added.length, pack: t(`pvp.${p.id}`) }));
+            if (r.failed.length) toast(t("check.failed", { names: r.failed.join(", ") }), "error");
+          } catch (err) {
+            toast(t("file.failed", { msg: errText(err) }), "error");
+          }
+          refreshCounts();
+          loadPvp();
+        };
+        head.append(text, btn);
+        const chips = el("div", "pvp-chips");
+        for (const m of p.mods) {
+          const chip = el("span", `pvp-chip${m.installed ? " in" : ""}${m.fits ? "" : " off"}`);
+          if (m.icon) {
+            const img = document.createElement("img");
+            img.src = m.icon;
+            img.alt = "";
+            chip.append(img);
+          }
+          chip.append(document.createTextNode(m.installed ? `✓ ${m.title}` : m.title));
+          if (!m.fits) chip.title = t("pvp.noFit");
+          chips.append(chip);
+        }
+        card.append(head, chips);
+        return card;
+      }),
+    );
+  } catch (err) {
+    $("#pvp-note").textContent = errText(err);
+  }
+}
+
+// ---------- Worlds tab: backups + maps ----------
+
+const fmtSize = (b: number) => (b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`);
+let worldsSeq = 0;
+async function loadWorlds() {
+  const inst = current();
+  if (!inst) return;
+  const seq = ++worldsSeq;
+  $<HTMLInputElement>("#worlds-auto").checked = !!inst.autoBackup;
+  const list = await bridge.listWorlds(inst.id).catch(() => []);
+  if (seq !== worldsSeq || current()?.id !== inst.id) return;
+  $("#worlds-note").textContent = list.length ? "" : t("worlds.none");
+  $("#worlds-list").replaceChildren(
+    ...list.map((w) => {
+      const li = el("li", "mod");
+      const icon = w.icon ? Object.assign(document.createElement("img"), { src: w.icon, className: "mod-icon world-icon", alt: "" }) : el("div", "mod-icon", "🌍");
+      const body = el("div", "mod-body");
+      body.append(el("div", "mod-title", w.name), el("div", "mod-sub", `${t("meta.lastPlayed", { date: new Date(w.lastPlayed).toLocaleString(tLocale()) })} · ${fmtSize(w.size)}${w.backups ? ` · ${t("worlds.nBackups", { n: w.backups })}` : ""}`));
+      const backup = el("button", "btn btn-small btn-primary", t("worlds.backup")) as HTMLButtonElement;
+      backup.disabled = !!inst.running;
+      backup.onclick = async () => {
+        backup.disabled = true;
+        backup.textContent = t("worlds.backingUp");
+        try {
+          await bridge.backupWorld(inst.id, w.name);
+          toast(t("worlds.backedUp", { name: w.name }));
+        } catch (err) {
+          toast(t("file.failed", { msg: errText(err) }), "error");
+        }
+        loadWorlds();
+      };
+      const more = el("button", "btn btn-small", `${t("worlds.backups")} ▾`) as HTMLButtonElement;
+      more.onclick = async () => {
+        const backups = await bridge.listBackups(inst.id, w.name);
+        const [x, y] = menuAt(more);
+        openMenu(
+          [
+            ...(backups.length ? [] : [{ label: t("worlds.noBackups"), fn: () => {}, note: true }]),
+            ...backups.slice(0, 12).map((b) => ({
+              label: `↩  ${new Date(b.time).toLocaleString(tLocale())}  ·  ${fmtSize(b.size)}${b.file.includes("-auto") ? `  · ${t("worlds.autoTag")}` : ""}`,
+              disabled: !!inst.running,
+              fn: async () => {
+                if (!(await askConfirm({ title: t("worlds.restoreTitle", { name: w.name }), text: t("worlds.restoreText"), ok: t("worlds.restore") }))) return;
+                try {
+                  await bridge.restoreWorld(inst.id, w.name, b.file);
+                  toast(t("worlds.restored", { name: w.name }));
+                } catch (err) {
+                  toast(t("file.failed", { msg: errText(err) }), "error");
+                }
+                loadWorlds();
+              },
+            })),
+            { label: `📁  ${t("worlds.openBackups")}`, fn: () => bridge.openBackups(inst.id, w.name) },
+          ],
+          x,
+          y,
+        );
+      };
+      const actions = el("div", "mod-actions");
+      actions.append(backup, more);
+      li.append(icon, body, actions);
+      return li;
+    }),
+  );
+  if (!mapsLoaded) searchMaps();
+}
+$<HTMLInputElement>("#worlds-auto").onchange = async (e) => {
+  const inst = current();
+  if (!inst) return;
+  await bridge.updateInstance(inst.id, { autoBackup: (e.target as HTMLInputElement).checked || undefined });
+  await refresh();
+};
+$("#worlds-folder").onclick = () => current() && bridge.openSaves(current()!.id);
+
+let mapsLoaded = false;
+let mapsSeq = 0;
+async function searchMaps() {
+  mapsLoaded = true;
+  const seq = ++mapsSeq;
+  $("#maps-note").textContent = t("mods.searching");
+  try {
+    const r = await bridge.searchMaps($<HTMLInputElement>("#maps-search").value.trim());
+    if (seq !== mapsSeq) return;
+    $("#maps-note").textContent = r.hits.length ? (r.limited ? t("maps.limited") : "") : t("maps.none");
+    $("#maps-list").replaceChildren(
+      ...r.hits.map((m) => {
+        const li = el("li", "mod");
+        const body = el("div", "mod-body");
+        const title = el("div", "mod-title", m.name);
+        title.append(authorLine(m.author, m.pageUrl), sourceBadge("curseforge", m.pageUrl));
+        body.append(title, el("div", "mod-desc", m.summary), el("div", "mod-sub", t("maps.downloads", { n: compactNum(m.downloads) })));
+        const btn = el("button", "btn btn-small btn-primary", t("mods.install")) as HTMLButtonElement;
+        btn.onclick = async () => {
+          const inst = current();
+          if (!inst) return;
+          btn.disabled = true;
+          btn.textContent = t("mods.installing");
+          try {
+            const res = await bridge.installMap(inst.id, m.id);
+            if (res.installed) toast(t("maps.installed", { name: res.installed }));
+            else toast(t("maps.manual"), "error");
+            loadWorlds();
+          } catch (err) {
+            toast(t("file.failed", { msg: errText(err) }), "error");
+          }
+          btn.disabled = false;
+          btn.textContent = t("mods.install");
+        };
+        const actions = el("div", "mod-actions");
+        actions.append(btn);
+        li.append(modIcon(m.icon, m.name), body, actions);
+        return li;
+      }),
+    );
+  } catch (err) {
+    $("#maps-note").textContent = errText(err);
+  }
+}
+let mapsTimer: number | undefined;
+$("#maps-search").addEventListener("input", () => {
+  clearTimeout(mapsTimer);
+  mapsTimer = window.setTimeout(searchMaps, 400);
+});
+
+// ---------- LAN games on Home ----------
+
+let lanGames: { motd: string; host: string; port: number }[] = [];
+async function pollLan() {
+  if (homeView && !document.hidden) {
+    lanGames = await bridge.listLan().catch(() => []);
+    renderLan();
+  }
+}
+setInterval(pollLan, 3000);
+function joinPicker(address: string, x: number, y: number) {
+  if (!state.instances.length) return toast(t("file.noInstances"), "error");
+  openMenu(
+    [{ label: t("inv.ask"), fn: () => {}, note: true }, ...state.instances.map((i) => ({
+      label: `▶  ${i.name}  ·  ${i.mcVersion} ${loaderName(i.loader)}`,
+      disabled: !!i.running || state.busy.has(i.id),
+      fn: () => {
+        select(i.id);
+        showTab("log");
+        startGame(i.id, undefined, false, address);
+      },
+    }))],
+    x,
+    y,
+  );
+}
+function renderLan() {
+  $("#lan-wrap").classList.toggle("hidden", !lanGames.length);
+  $("#lan").replaceChildren(
+    ...lanGames.map((g) => {
+      const card = el("div", "recent-card");
+      const text = el("div", "grow");
+      text.append(el("div", "name", g.motd || t("lan.world")), el("div", "sub", `${g.host}:${g.port}`));
+      const join = el("button", "btn btn-primary btn-small", `▶ ${t("inv.join")}`) as HTMLButtonElement;
+      join.onclick = (e) => {
+        e.stopPropagation();
+        const [x, y] = menuAt(join);
+        joinPicker(`${g.host}:${g.port}`, x, y);
+      };
+      card.append(text, join);
+      return card;
+    }),
+  );
+}
+
+// ---------- Invite links ----------
+
+async function takeInvite() {
+  const address = await bridge.takeInvite().catch(() => null);
+  if (!address) return;
+  const dlg = $<HTMLDialogElement>("#invite-dialog");
+  $("#invite-sub").textContent = address;
+  let chosen = state.selected ?? state.instances[0]?.id ?? null;
+  const render = () => {
+    $("#invite-list").replaceChildren(
+      ...state.instances.map((i) => {
+        const row = el("button", `file-row${i.id === chosen ? " selected" : ""}`) as HTMLButtonElement;
+        row.type = "button";
+        const text = el("div", "grow");
+        text.append(el("div", "name", i.name), el("div", "sub", `${i.mcVersion} · ${loaderName(i.loader)}`));
+        row.append(el("span", "radio"), text);
+        row.onclick = () => ((chosen = i.id), render());
+        return row;
+      }),
+    );
+  };
+  render();
+  $<HTMLButtonElement>("#invite-ok").disabled = !state.instances.length;
+  $("#invite-ok").onclick = () => {
+    dlg.close();
+    if (!chosen) return;
+    select(chosen);
+    showTab("log");
+    startGame(chosen, undefined, false, address);
+  };
+  $("#invite-cancel").onclick = () => dlg.close();
+  applyI18n(dlg);
+  dlg.showModal();
+}
+bridge.onInvite(() => void takeInvite());
+function inviteLink(address: string) {
+  return `liquidlauncher://join/${address.trim()}`;
+}
+
+// ---------- Saved nicknames ----------
+
+$("#nick-saved").onclick = (e) => {
+  const saved = state.settings?.nicknames ?? [];
+  const cur = state.settings?.username ?? "";
+  const [x, y] = menuAt(e.currentTarget as HTMLElement);
+  openMenu(
+    [
+      ...(saved.length ? [] : [{ label: t("nick.none"), fn: () => {}, note: true }]),
+      ...saved.map((n) => ({
+        label: `${n === cur ? "✓" : "  "}  ${n}`,
+        fn: async () => {
+          state.settings = await bridge.saveSettings({ username: n });
+          showNickname();
+          toast(t("nick.switched", { name: n }));
+        },
+      })),
+      ...(cur && !saved.includes(cur)
+        ? [{ label: `＋  ${t("nick.save", { name: cur })}`, fn: async () => {
+            state.settings = await bridge.saveSettings({ nicknames: [...saved, cur].slice(0, 12) });
+            toast(t("nick.savedToast", { name: cur }));
+          } }]
+        : []),
+      ...(saved.includes(cur)
+        ? [{ label: `🗑  ${t("nick.remove", { name: cur })}`, cls: "danger", fn: async () => {
+            state.settings = await bridge.saveSettings({ nicknames: saved.filter((n) => n !== cur) });
+          } }]
+        : []),
+    ],
+    x,
+    y,
+  );
+};
+
+// ---------- Profile page ----------
+
+$("#avatar").onclick = async () => {
+  const dlg = $<HTMLDialogElement>("#profile-dialog");
+  const ms = activeMs();
+  $("#pp-name").textContent = ms?.name ?? state.settings?.username ?? "";
+  // Face from the skin in the Skin window (head + hat layer), or the letter avatar look.
+  const canvas = $<HTMLCanvasElement>("#pp-face");
+  const g = canvas.getContext("2d")!;
+  g.clearRect(0, 0, 8, 8);
+  const skin = await bridge.getSkin().catch(() => null);
+  const img = new Image();
+  await new Promise((r) => ((img.onload = img.onerror = r), (img.src = skin ?? placeholderSkin())));
+  g.imageSmoothingEnabled = false;
+  g.drawImage(img, 8, 8, 8, 8, 0, 0, 8, 8);
+  g.drawImage(img, 40, 8, 8, 8, 0, 0, 8, 8);
+  const s = await bridge.profileStats().catch(() => null);
+  $("#pp-since").textContent = s?.since ? t("pp.since", { date: new Date(s.since).toLocaleDateString(tLocale(), { day: "numeric", month: "long", year: "numeric" }) }) : "";
+  const tile = (n: string, label: string) => {
+    const d = el("div", "pp-stat");
+    d.append(el("div", "pp-num", n), el("div", "pp-label", label));
+    return d;
+  };
+  $("#pp-stats").replaceChildren(
+    ...(s
+      ? [
+          tile(s.playTimeMs ? playTime(s.playTimeMs) : "0", t("pp.played")),
+          tile(String(s.instances), t("pp.instances")),
+          tile(String(s.mods), t("pp.mods")),
+          tile(String(s.worlds), t("pp.worlds")),
+          tile(String(s.screenshots), t("pp.shots")),
+          tile(s.topVersion ?? "—", t("pp.version")),
+          ...(s.topInstance ? [tile(s.topInstance.name, t("pp.top"))] : []),
+        ]
+      : []),
+  );
+  $("#pp-x").onclick = () => dlg.close();
+  applyI18n(dlg);
+  dlg.showModal();
+};
+
 // ---------- Performance boost ----------
 
 const gbText = (mb: number) => `${+(mb / 1024).toFixed(1)} GB`;
@@ -2693,7 +3189,7 @@ $("#d-boost").onclick = async () => {
       resetMods();
       await refresh();
       refreshCounts();
-      if (activeTab !== "log") loadMods();
+      refreshActiveTab();
     } catch (err) {
       say(t("file.failed", { msg: errText(err) }), "error");
       ok.disabled = false;
@@ -2747,7 +3243,7 @@ bridge.onManualFound((p) => {
   renderManual();
   if (state.selected === p.instanceId) {
     refreshCounts();
-    if (activeTab !== "log") {
+    if (isContentTab(activeTab)) {
       resetMods();
       loadMods();
     }
@@ -2843,7 +3339,7 @@ function showCheckDialog(inst: UiInstance, first: ModIssue[]): Promise<boolean> 
         if (r.manual.length) parts.push(t("cf.manual", { names: r.manual.map((m) => m.name).join(", ") }));
         resetMods();
         refreshCounts();
-        if (activeTab !== "log") loadMods();
+        refreshActiveTab();
         const left = await bridge.checkMods(inst.id).catch(() => [] as ModIssue[]);
         if (!left.length && !r.manual.length) {
           appendLog(inst.id, parts.join(" "));
@@ -2875,5 +3371,7 @@ function showCheckDialog(inst: UiInstance, first: ModIssue[]): Promise<boolean> 
   await refresh();
   refreshCounts();
   await pullOpenedFiles(); // the launcher was started by opening a mod/pack file
+  void takeInvite(); // or by an invite link
+  void pollLan();
   if (!fileBusy) maybeShowWhatsNew();
 })();

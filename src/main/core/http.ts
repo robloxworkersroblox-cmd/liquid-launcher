@@ -27,11 +27,49 @@ export interface DownloadTask {
   size?: number;
 }
 
+// "Launch faster": files already checked against their SHA-1 are remembered (with their size
+// and date), so the next Play doesn't hash thousands of game files again. A changed file is
+// noticed by its size/date and checked again.
+let verifiedFile: string | null = null;
+let verified = new Map<string, string>();
+let saveTimer: NodeJS.Timeout | null = null;
+export function setVerifyCache(file: string) {
+  verifiedFile = file;
+  try {
+    verified = new Map(Object.entries(JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, string>));
+  } catch {
+    verified = new Map();
+  }
+}
+function remember(dest: string, sha1: string) {
+  if (!verifiedFile) return;
+  try {
+    const st = fs.statSync(dest);
+    verified.set(dest, `${sha1}:${st.size}:${Math.floor(st.mtimeMs)}`);
+  } catch {
+    return;
+  }
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      fs.writeFileSync(verifiedFile!, JSON.stringify(Object.fromEntries(verified)));
+    } catch {
+      /* only a speed-up */
+    }
+  }, 1500);
+}
+
 /** True when the file exists and matches the expected hash (or size, if no hash). */
 export function isValid(task: DownloadTask): boolean {
   if (!fs.existsSync(task.dest)) return false;
-  if (task.size !== undefined && fs.statSync(task.dest).size !== task.size) return false;
-  if (task.sha1) return sha1File(task.dest) === task.sha1;
+  const st = fs.statSync(task.dest);
+  if (task.size !== undefined && st.size !== task.size) return false;
+  if (task.sha1) {
+    if (verified.get(task.dest) === `${task.sha1}:${st.size}:${Math.floor(st.mtimeMs)}`) return true;
+    const ok = sha1File(task.dest) === task.sha1;
+    if (ok) remember(task.dest, task.sha1);
+    return ok;
+  }
   return true;
 }
 
@@ -51,6 +89,7 @@ export async function downloadFile(task: DownloadTask, retries = 3): Promise<voi
       const tmp = `${task.dest}.part`;
       fs.writeFileSync(tmp, buf);
       fs.renameSync(tmp, task.dest);
+      if (task.sha1) remember(task.dest, task.sha1);
       return;
     } catch (err) {
       lastErr = err;

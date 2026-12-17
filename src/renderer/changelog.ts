@@ -10,6 +10,30 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.4.0",
+    date: "2026-12-17",
+    notes: {
+      en: [
+        "⚔️ PvP tab: ready-made packs for PvP performance, PvP tools and visuals (incl. Enough Visuals)",
+        "🌍 Worlds tab: back up worlds in one click (or before every game) and restore them; download maps",
+        "🗂 Mod profiles: save sets of mods and switch between them in one click",
+        "★ Favourite mods: star mods in the Catalog and install them anywhere",
+        "🎮 Games on your network show up on Home; invite links to join a server",
+        "Saved nicknames, a profile page (click your avatar) and 7 new colours incl. Sunset, Ocean and Aurora",
+        "Faster launches: game files that were already checked aren't checked again",
+      ],
+      ru: [
+        "⚔️ Вкладка PvP: готовые наборы для производительности, PvP-инструментов и визуала (вкл. Enough Visuals)",
+        "🌍 Вкладка «Миры»: резервные копии в один клик (или перед каждой игрой) и восстановление; скачивание карт",
+        "🗂 Профили модов: сохраняйте наборы модов и переключайтесь в один клик",
+        "★ Избранные моды: отмечайте моды в Каталоге и ставьте их куда угодно",
+        "🎮 Игры в вашей сети на Главной; ссылки-приглашения на сервер",
+        "Сохранённые ники, страница профиля (нажмите на аватар) и 7 новых цветов: Закат, Океан, Сияние и другие",
+        "Быстрее запуск: уже проверенные файлы игры не проверяются заново",
+      ],
+    },
+  },
+  {
     version: "1.3.2",
     date: "2026-12-17",
     notes: {
