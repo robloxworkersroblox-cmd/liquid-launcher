@@ -10,6 +10,14 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.4.1",
+    date: "2026-12-17",
+    notes: {
+      en: ["Fixed: after an update the launcher could start without showing its window"],
+      ru: ["Исправлено: после обновления лаунчер мог запуститься без окна"],
+    },
+  },
+  {
     version: "1.4.0",
     date: "2026-12-17",
     notes: {
