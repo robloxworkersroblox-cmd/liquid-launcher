@@ -191,9 +191,11 @@
 
   <!-- Settings: iOS-style grouped sections; every change applies immediately -->
   <dialog id="settings-dialog" aria-labelledby="settings-title">
-    <button type="button" id="settings-x" class="dialog-x" data-i18n-title="file.close" aria-label="Close">✕</button>
-    <div class="settings-body">
+    <div class="dlg-head">
       <h2 id="settings-title" data-i18n="set.title">Settings</h2>
+      <button type="button" id="settings-x" class="dialog-x" data-i18n-title="file.close" aria-label="Close">✕</button>
+    </div>
+    <div class="settings-body">
 
       <div class="set-section">
         <div class="set-heading" data-i18n="set.general">General</div>
@@ -526,7 +528,10 @@
 
   <!-- Mod details -->
   <dialog id="details-dialog" aria-labelledby="det-title">
-    <button type="button" id="det-x" class="dialog-x" aria-label="Close">✕</button>
+    <div class="dlg-head dlg-head-bare">
+      <span></span>
+      <button type="button" id="det-x" class="dialog-x" aria-label="Close">✕</button>
+    </div>
     <div class="det-body">
       <div class="det-head">
         <div id="det-icon"></div>
