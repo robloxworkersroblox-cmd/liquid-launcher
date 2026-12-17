@@ -10,6 +10,14 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.3.2",
+    date: "2026-12-17",
+    notes: {
+      en: ["Settings: the ✕ sits in its own header and no longer covers the settings when you scroll"],
+      ru: ["Настройки: ✕ теперь в отдельной шапке и не перекрывает настройки при прокрутке"],
+    },
+  },
+  {
     version: "1.3.1",
     date: "2026-12-15",
     notes: {
