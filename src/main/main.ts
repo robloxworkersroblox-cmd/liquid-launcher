@@ -114,11 +114,18 @@ function createWindow() {
       checkForUpdates(win.webContents);
     }
   });
-  win.once("ready-to-show", () => {
-    if (!win) return;
+  // Show once the page has painted, so it doesn't flash. If that signal never comes (it can
+  // be skipped when the app restarts itself after an update), show it anyway after 3 seconds.
+  let shown = false;
+  const reveal = () => {
+    if (!win || shown) return;
+    shown = true;
     if (saved?.maximized !== false) win.maximize();
     win.show();
-  });
+  };
+  win.once("ready-to-show", reveal);
+  win.webContents.once("did-finish-load", () => setTimeout(reveal, 300));
+  setTimeout(reveal, 3000);
   // Remember size, place and maximized state for next time.
   const remember = () => {
     if (!win || win.isMinimized() || win.isFullScreen()) return;
@@ -721,6 +728,7 @@ let prompt: BrowserWindow | null = null;
 function showMain() {
   if (win) {
     if (win.isMinimized()) win.restore();
+    if (!win.isVisible()) win.show(); // opening the launcher again always brings the window up
     win.focus();
   } else {
     createWindow();
