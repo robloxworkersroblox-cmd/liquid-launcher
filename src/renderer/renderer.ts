@@ -3375,3 +3375,25 @@ function showCheckDialog(inst: UiInstance, first: ModIssue[]): Promise<boolean> 
   void pollLan();
   if (!fileBusy) maybeShowWhatsNew();
 })();
+
+/* ---------- Foldable button groups ---------- */
+/** Each [data-fold-for] button opens/closes its [data-fold] group; the choice is remembered. */
+function setupFolds(): void {
+  document.querySelectorAll<HTMLButtonElement>("[data-fold-for]").forEach((btn) => {
+    const key = btn.dataset.foldFor!;
+    const box = document.querySelector<HTMLElement>(`[data-fold="${key}"]`);
+    if (!box) return;
+    const set = (open: boolean): void => {
+      box.classList.toggle("open", open);
+      btn.classList.toggle("open", open);
+      btn.setAttribute("aria-expanded", String(open));
+      box.inert = !open;
+      localStorage.setItem(`fold:${key}`, open ? "1" : "0");
+    };
+    set(localStorage.getItem(`fold:${key}`) === "1");
+    btn.addEventListener("click", () => set(!box.classList.contains("open")));
+  });
+  // Turn transitions on only after the first paint, so saved states don't animate at startup.
+  requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add("motion")));
+}
+setupFolds();

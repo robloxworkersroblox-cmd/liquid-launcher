@@ -1487,3 +1487,40 @@ html[data-mode="light"] .pvp-chip, html[data-mode="light"] .pp-stat { background
 html[data-mode="light"] .nick-saved { background: rgba(255, 255, 255, 0.8); border-color: rgba(20, 30, 60, 0.12); }
 .inline-switch .switch { display: inline-block; position: relative; }
 .inline-switch { flex-direction: row; white-space: nowrap; }
+
+/* ---------- Foldable button groups + extra-smooth motion (1.5.0) ---------- */
+:root { interpolate-size: allow-keywords; }
+.fold-h { display: flex; gap: 8px; align-items: center; width: 0; opacity: 0; overflow: hidden; transform: translateX(10px);
+  margin-right: -8px; visibility: hidden; }
+.fold-h.open { width: auto; opacity: 1; transform: none; margin-right: 0; visibility: visible; }
+.fold-v { height: 0; opacity: 0; overflow: hidden; transform: translateY(-6px); visibility: hidden; }
+.fold-v .side-nav { margin-top: 6px; }
+.fold-v.open { height: auto; opacity: 1; transform: none; visibility: visible; }
+html.motion .fold-h, html.motion .fold-v {
+  transition: width .55s var(--spring), height .5s var(--spring), opacity .35s ease, transform .55s var(--spring),
+    margin .55s var(--spring), visibility 0s linear .55s; }
+html.motion .fold-h.open, html.motion .fold-v.open { transition-delay: 0s; }
+.fold-toggle.dots { min-width: 38px; padding-left: 10px; padding-right: 10px; font-size: 18px; line-height: 1; letter-spacing: 1px; }
+.fold-toggle.dots.open { background: rgba(255,255,255,.14); }
+.side-more { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 6px; padding: 5px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--muted, rgba(255,255,255,.6)); font: inherit; font-size: 11.5px; cursor: pointer;
+  transition: background .3s var(--spring), color .3s ease; }
+.side-more:hover { background: rgba(255,255,255,.07); color: inherit; }
+.side-more .chev { display: inline-block; transition: transform .5s var(--spring); }
+.side-more.open .chev { transform: rotate(180deg); }
+.detail-header .actions { align-items: center; }
+
+/* smoother everything */
+.btn, .tab, .pill, .tile, .side-more, .ctx-item { transition: background .3s var(--spring), border-color .3s var(--spring), color .25s ease,
+  box-shadow .35s var(--spring), transform .4s var(--spring), opacity .3s ease; }
+.btn:active, .tab:active, .pill:active, .side-more:active { transform: scale(.95); transition-duration: .12s; }
+.tab-panel:not(.hidden) { animation: tab-in .45s var(--spring) both; }
+.instance-list li:hover { transform: translateX(2px); }
+@media (prefers-reduced-motion: reduce) {
+  html.motion .fold-h, html.motion .fold-v, .btn, .tab, .pill, .tile { transition: none !important; }
+  .tab-panel { animation: none !important; }
+}
+.detail-header { flex-wrap: wrap; row-gap: 10px; }
+.detail-header > div:first-child { flex: 1 0 auto; min-width: max-content; }
+.detail-header .actions { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.detail-header .fold-h { flex-wrap: nowrap; }

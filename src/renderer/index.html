@@ -34,11 +34,14 @@
     <nav class="side-nav">
       <button id="new-instance" class="btn btn-ghost tile"><span class="ti">➕</span><span data-i18n="side.new">New</span></button>
       <button id="open-modpacks" class="btn btn-ghost tile"><span class="ti">📦</span><span data-i18n="side.modpacks">Modpacks</span></button>
+      <button id="open-settings" class="btn btn-ghost tile"><span class="ti">⚙️</span><span data-i18n="side.settings">Settings</span></button>
+    </nav>
+    <div class="fold-v" data-fold="side"><nav class="side-nav">
       <button id="open-servers" class="btn btn-ghost tile"><span class="ti">🌐</span><span data-i18n="side.servers">Servers</span></button>
       <button id="open-shots" class="btn btn-ghost tile"><span class="ti">🖼️</span><span data-i18n="side.shots">Screenshots</span></button>
       <button id="open-skin" class="btn btn-ghost tile"><span class="ti">👕</span><span data-i18n="side.skin">Skin</span></button>
-      <button id="open-settings" class="btn btn-ghost tile"><span class="ti">⚙️</span><span data-i18n="side.settings">Settings</span></button>
-    </nav>
+    </nav></div>
+    <button class="side-more fold-toggle" type="button" data-fold-for="side" aria-expanded="false"><span data-i18n="fold.more">More</span><span class="chev">▾</span></button>
   </aside>
 
   <main class="content">
@@ -70,18 +73,21 @@
           <div id="d-meta" class="meta"></div>
         </div>
         <div class="actions">
+          <div class="fold-h" data-fold="inst">
           <button id="d-boost" class="btn btn-ghost" data-i18n="detail.boost">🥔 Potato mode</button>
           <button id="d-share" class="btn btn-ghost" data-i18n="detail.share">Share</button>
           <button id="d-copy" class="btn btn-ghost" data-i18n="detail.copy">Copy</button>
           <button id="d-folder" class="btn btn-ghost" data-i18n="detail.folder">Open folder</button>
           <button id="d-edit" class="btn btn-ghost" data-i18n="detail.edit">Edit</button>
           <button id="d-delete" class="btn btn-ghost danger" data-i18n="detail.delete">Delete</button>
+          <button id="d-safe" class="btn btn-ghost" data-i18n-title="safe.hint">🛟 <span data-i18n="safe.button">Safe mode</span></button>
+          </div>
+          <button class="btn btn-ghost fold-toggle dots" type="button" data-fold-for="inst" aria-expanded="false" data-i18n-title="fold.options">⋯</button>
         </div>
       </header>
 
       <div class="play-row">
         <button id="d-play" class="btn btn-play">Play</button>
-        <button id="d-safe" class="btn btn-ghost btn-small safe-btn" data-i18n-title="safe.hint">🛟 <span data-i18n="safe.button">Safe mode</span></button>
         <div class="progress-wrap">
           <div id="d-stage" class="stage">Ready</div>
           <div class="progress"><div id="d-bar" class="bar"></div></div>
@@ -157,10 +163,13 @@
             <option value="utility" data-i18n="cat.utility">Utility</option>
             <option value="library" data-i18n="cat.library">Libraries</option>
           </select>
+          <div class="fold-h" data-fold="mods">
           <button id="mod-profiles" class="btn btn-ghost">🗂 <span data-i18n="prof.button">Profiles</span></button>
           <button id="mod-select" class="btn btn-ghost" data-i18n="bulk.select">Select</button>
           <button id="mod-updates" class="btn btn-ghost" data-i18n="mods.checkUpdates">Check for updates</button>
           <button id="mod-folder" class="btn btn-ghost" data-i18n="content.folder">Open folder</button>
+          </div>
+          <button class="btn btn-ghost fold-toggle dots" type="button" data-fold-for="mods" aria-expanded="false" data-i18n-title="fold.options">⋯</button>
         </div>
         <div id="shader-banner" class="shader-banner hidden">
           <span id="shader-banner-text"></span>
