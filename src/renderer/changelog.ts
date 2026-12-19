@@ -10,6 +10,20 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.5.0",
+    date: "2026-12-19",
+    notes: {
+      en: [
+        "Fewer buttons: instance options, the mods toolbar and extra sidebar tiles fold away behind ⋯ / More, and remember if you left them open",
+        "Smoother motion: groups slide open, buttons and tabs spring when pressed, every tab fades in",
+      ],
+      ru: [
+        "Меньше кнопок: действия сборки, панель модов и лишние плитки слева прячутся за ⋯ / Ещё и запоминают, открыты ли они",
+        "Плавнее: группы плавно раскрываются, кнопки и вкладки пружинят при нажатии, все вкладки появляются плавно",
+      ],
+    },
+  },
+  {
     version: "1.4.1",
     date: "2026-12-17",
     notes: {
